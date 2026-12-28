@@ -65,13 +65,13 @@ Dari **Profil → Jurnal 7 hari**, pilih tanggal awal latihan, catat pengalaman 
 
 | Perintah | Kegunaan |
 | --- | --- |
-| `npm.cmd run dev` | Jalankan Next.js dengan pembaruan otomatis saat mengedit kode. |
-| `npm.cmd run worker` | Jalankan penjadwal secara terpisah selama pengembangan. |
-| `npm.cmd test` | Jalankan uji otomatis untuk aturan produk. |
-| `npm.cmd run build` | Buat build produksi dan periksa TypeScript. |
-| `npm.cmd run local` | Jalankan build produksi dan penjadwal bersama. Build ulang setelah mengubah kode. |
-| `npm.cmd run test:r6` | Uji Agenda, Timeline, dan formulir responsif di Chrome setelah build. |
-| `npm.cmd run backup:status` | Periksa cadangan lokal terbaru pada Windows. |
+| `npm run dev` | Jalankan Next.js dengan pembaruan otomatis saat mengedit kode. |
+| `npm run worker` | Jalankan penjadwal secara terpisah selama pengembangan. |
+| `npm test` | Jalankan uji otomatis untuk aturan produk. |
+| `npm run build` | Buat build produksi dan periksa TypeScript. |
+| `npm run local` | Jalankan build produksi dan penjadwal bersama. Build ulang setelah mengubah kode. |
+| `npm run test:r6` | Uji Agenda, Timeline, dan formulir responsif di Chrome setelah build. |
+| `npm run backup:status` | Periksa cadangan lokal terbaru pada Windows. |
 
 Uji integrasi memakai data sintetis dan PostgreSQL sementara. Beberapa uji membutuhkan Chrome dan alat PostgreSQL di PATH. [Bukti dan perintah pengujian](TESTING.md)
 
