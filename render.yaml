@@ -1,0 +1,72 @@
+# Staging only. Creating these resources incurs charges. Push starts paused.
+services:
+  - type: web
+    name: dika-tasks-staging
+    runtime: node
+    region: singapore
+    plan: 0.5c-512mb
+    autoDeployTrigger: "off"
+    buildCommand: npm ci --include=dev && npm run build
+    preDeployCommand: npm run db:migrate
+    startCommand: npm run start:cloud
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: DATABASE_URL
+        fromDatabase: { name: dika-staging-db, property: connectionString }
+      - key: PUBLIC_ORIGIN
+        sync: false
+      - key: PUSH_ENABLED
+        value: "false"
+      - key: VAPID_CONTACT
+        sync: false
+      - key: VAPID_PUBLIC
+        sync: false
+      - key: VAPID_PRIVATE
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+
+  - type: worker
+    name: dika-reminders-staging
+    runtime: node
+    region: singapore
+    plan: 0.5c-512mb
+    autoDeployTrigger: "off"
+    buildCommand: npm ci --omit=dev
+    startCommand: npm run worker:cloud
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: DATABASE_URL
+        fromDatabase: { name: dika-staging-db, property: connectionString }
+      - key: PUBLIC_ORIGIN
+        fromService: { type: web, name: dika-tasks-staging, envVarKey: PUBLIC_ORIGIN }
+      - key: PUSH_ENABLED
+        value: "false"
+      - key: VAPID_CONTACT
+        fromService: { type: web, name: dika-tasks-staging, envVarKey: VAPID_CONTACT }
+      - key: VAPID_PUBLIC
+        fromService: { type: web, name: dika-tasks-staging, envVarKey: VAPID_PUBLIC }
+      - key: VAPID_PRIVATE
+        fromService: { type: web, name: dika-tasks-staging, envVarKey: VAPID_PRIVATE }
+
+databases:
+  - name: dika-staging-db
+    region: singapore
+    plan: 0.1c-256mb
+    diskSizeGB: 5
+    ipAllowList: []

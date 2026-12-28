@@ -1,0 +1,4 @@
+[mcp_servers.drizzle]
+command = "npx"
+args = ["--no-install", "drizzle-kit", "mcp"]
+cwd = "C:/laragon/www/DoIT"

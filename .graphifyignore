@@ -1,0 +1,14 @@
+node_modules/
+.next/
+.env*
+.local/
+graphify-out/
+.agents/
+.codex/
+*.md
+*.json
+*.log
+*.tsbuildinfo
+drizzle/
+test-results/
+render.yaml

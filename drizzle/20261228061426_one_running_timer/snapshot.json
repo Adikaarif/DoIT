@@ -1,0 +1,42 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "1a3c351a-31c0-488c-9816-dca42ab8552a",
+  "prevIds": [
+    "8c9dae64-84bf-4e4f-9c17-80e68656410d"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "planners"
+      ],
+      "writes": [
+        "s|ck|public.planners.one_running_timer",
+        "n|ck|public.planners.one_running_timer",
+        "e|ck|public.planners.one_running_timer",
+        "n|con|public.planners.one_running_timer"
+      ],
+      "reads": [
+        "n|tbl|public.planners",
+        "n|sch|public",
+        "n|col|public.planners.data"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "planners",
+        "name": "one_running_timer",
+        "value": "jsonb_array_length(jsonb_path_query_array(\"data\", '$.items[*] ? (@.running >= 0)')) <= 1",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

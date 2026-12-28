@@ -1,0 +1,45 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "f677a6a0-ba07-4f83-b6dd-6db925985da2",
+  "prevIds": [
+    "eb53c47b-120f-4693-88f0-cd082bb60094"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_view",
+      "statementTarget": [
+        "view",
+        "public",
+        "task_records"
+      ],
+      "writes": [
+        "s|view|public.task_records",
+        "n|view|public.task_records",
+        "e|view|public.task_records",
+        "n|rel|public.task_records",
+        "n|type|public.task_records"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "task_records",
+        "definition": "\n  SELECT p.id AS planner_id, t->>'id' AS task_id, t->>'date' AS date,\n    coalesce((t->>'removed')::boolean, false) AS removed,\n    (t->>'done')::integer AS reported_at,\n    (t->>'actualStart')::integer AS actual_start,\n    (t->>'actualEnd')::integer AS actual_end,\n    (t->>'activeMinutes')::integer AS active_minutes\n  FROM \"public\".\"planners\" p\n  CROSS JOIN LATERAL jsonb_array_elements(p.data->'items') AS t\n",
+        "with": null,
+        "withNoData": null,
+        "using": null,
+        "tablespace": null,
+        "materialized": false,
+        "entityType": "views"
+      }
+    }
+  ]
+}

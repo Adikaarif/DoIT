@@ -1,0 +1,159 @@
+.timer-buttons,
+.timer-banner {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.timer-banner {
+  padding: 16px 18px;
+  margin-bottom: 18px;
+  background: #fff4d6;
+  border: 1px solid #f5daa2;
+  border-radius: 18px;
+  color: #624418;
+  overflow-wrap: anywhere;
+}
+.timer-banner > div {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.timer-banner button {
+  font-size: 13px;
+}
+.work-panel,
+.work-fields,
+.work-meter {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  font-size: 13px;
+}
+.work-panel {
+  padding: 0;
+  margin: 18px 0;
+  border: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.work-panel label,
+.work-fields label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 680;
+}
+.work-panel .pair {
+  gap: 8px;
+  align-items: end;
+}
+.work-panel .pair > button:not(.link) {
+  padding: 10px 8px;
+  flex: 1;
+  height: auto;
+  font-size: 12px;
+  white-space: normal;
+  line-height: 1.35;
+  min-height: 44px;
+}
+.work-panel button {
+  min-height: 40px;
+}
+.work-panel input,
+.work-panel select,
+.work-fields input,
+.work-fields select {
+  font-size: 16px;
+  min-width: 0;
+  max-width: 100%;
+}
+.work-panel .link {
+  justify-self: start;
+}
+.work-meter,
+.work-scores > div {
+  padding: 14px 16px;
+  border-radius: 15px;
+  background: #f2eeff;
+  color: #5237a8;
+  gap: 5px;
+}
+.work-meter strong {
+  font-size: 16px;
+  margin-top: 5px;
+}
+.work-meter progress {
+  accent-color: var(--accent);
+  height: 10px;
+  width: 100%;
+}
+.work-fields {
+  margin-top: 12px;
+}
+.work-fields .work-check {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.work-check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.work-settings {
+  padding: 12px;
+  background: #f7f5ff;
+  border-radius: 12px;
+}
+.work-settings summary {
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+  color: #5334b0;
+}
+.work-log {
+  padding: 10px 0;
+  border-top: 1px solid var(--edge);
+}
+.work-scores {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 18px 0;
+  font-size: 12px;
+  font-weight: 650;
+}
+.work-scores strong {
+  display: block;
+  font-size: 24px;
+}
+.work-scores > div + div {
+  background: #e3faf4;
+  color: #136252;
+}
+.modal .review span {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  .work-scores > div {
+    padding: 12px 10px;
+  }
+  .timer-buttons .hero-action {
+    margin-top: 12px;
+  }
+  .timer-buttons {
+    gap: 7px;
+  }
+  .work-panel .pair {
+    flex-wrap: wrap;
+  }
+  .work-panel .pair > label {
+    min-width: 105px;
+  }
+  .work-panel .pair > button {
+    min-width: 74px;
+  }
+  .focus .focus-time {
+    max-width: 75%;
+  }
+}

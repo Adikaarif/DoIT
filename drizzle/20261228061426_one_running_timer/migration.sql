@@ -1,0 +1,1 @@
+ALTER TABLE "planners" ADD CONSTRAINT "one_running_timer" CHECK (jsonb_array_length(jsonb_path_query_array("data", '$.items[*] ? (@.running >= 0)')) <= 1);
