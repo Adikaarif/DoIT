@@ -41,19 +41,15 @@ export const taskRecords = pgView('task_records', {
   CROSS JOIN LATERAL jsonb_array_elements(p.data->'items') AS t
 `)
 
-export const owners = pgTable(
-  'owners',
-  {
-    id: integer().primaryKey(),
-    email: text().notNull(),
-    displayName: text('display_name'),
-    passwordHash: text('password_hash'),
-    googleSub: text('google_sub'),
-    resetHash: text('reset_hash'),
-    resetExpires: timestamp('reset_expires', { withTimezone: true }),
-  },
-  (t) => [check('single_owner', sql`${t.id} = 1`)],
-)
+export const owners = pgTable('owners', {
+  id: integer().primaryKey().generatedByDefaultAsIdentity({ startWith: 2 }),
+  email: text().notNull().unique(),
+  displayName: text('display_name'),
+  passwordHash: text('password_hash'),
+  googleSub: text('google_sub').unique(),
+  resetHash: text('reset_hash').unique(),
+  resetExpires: timestamp('reset_expires', { withTimezone: true }),
+})
 
 export const devices = pgTable('devices', {
   id: text().primaryKey(),
@@ -99,7 +95,7 @@ export const reminders = pgTable('reminder_schedule', {
   key: text().primaryKey(),
   taskId: text('task_id').notNull(),
   date: text().notNull(),
-  kind: text({ enum: ['start', 'end'] }).notNull(),
+  kind: text({ enum: ['before', 'start', 'end'] }).notNull(),
   target: timestamp({ withTimezone: true }).notNull(),
 })
 export const workerState = pgTable('reminder_worker', {

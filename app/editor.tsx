@@ -21,6 +21,7 @@ import {
 import {
   agenda,
   reminderTimes,
+  reminderLabel,
   closed,
   perform,
   template,
@@ -30,7 +31,7 @@ import {
   type Result,
   type Fields,
 } from '@/lib/planner'
-import { time, range, minutes, duration, shortDate, days } from '@/lib/time'
+import { add, time, range, minutes, duration, shortDate, days } from '@/lib/time'
 import { Tile, icons, iconNames } from './views'
 import { WorkPanel, TargetChoice } from './work-panel'
 import { SlotFinder } from './day-plan'
@@ -506,8 +507,11 @@ export function Editor({
               : t.sample
                 ? 'Contoh tanpa notifikasi'
                 : reminderTimes(t)
-                    .filter((at) => date > today || (date === today && at >= minute))
-                    .map(time)
+                    .filter((at) => {
+                      const day = at < 0 ? add(date, -1) : date
+                      return day > today || (day === today && (at + 1440) % 1440 >= minute)
+                    })
+                    .map(reminderLabel)
                     .join(' dan ') || 'Tidak ada pengingat berikutnya'}
           </p>
           <p>

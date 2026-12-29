@@ -154,27 +154,24 @@ withPostgres(async (client, root, restored, uri) => {
       await page.locator('input[name=password]').fill(password)
       await btn('Masuk').click()
       await btn('Pengingat').first().click()
-      await expect(
-        page.getByRole('dialog').getByRole('button', { name: 'Detail', exact: true }),
-      ).toHaveAttribute('aria-pressed', 'true')
+      await expect(btn('Privat')).toHaveCount(0)
+      await expect(btn('Kirim uji')).toHaveCount(0)
+      await expect(page.locator('.push-preview')).toContainText('Mulai 5 menit lagi')
       await expect(page.locator('.push-preview')).toContainText('Belajar Laravel')
       await page.getByText('Izin ditolak.', { exact: false }).waitFor()
       await expect(btn('Aktifkan pengingat')).toBeDisabled()
-      await btn('Privat').click()
-      await expect(page.locator('.push-preview')).not.toContainText('Belajar Laravel')
-      await page.getByText('Mode pengingat disimpan', { exact: false }).waitFor()
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
       await page.reload()
       await btn('Pengingat').first().click()
-      await expect(btn('Privat')).toHaveAttribute('aria-pressed', 'true')
+      await expect(btn('Privat')).toHaveCount(0)
       await btn('Tutup').click()
-      console.log('HTTPS · 390px, denied permission, detail preview and saved private mode OK')
+      console.log('HTTPS · 390px, denied permission, detail preview only OK')
       const path = origin + '/api/planner'
       const post = (data: object) =>
         page.request.post(path, { headers: { origin }, data, ignoreHTTPSErrors: true })
       const read = async () => (await page.request.get(path, { ignoreHTTPSErrors: true })).json()
       const data = await read()
-      await btn('Profil akun').click()
+      await btn('Profil Adika').click()
       await expect(btn('Jurnal 7 hari')).toHaveCount(0)
       await btn('Tutup').click()
       const practiceDate = clock().date
@@ -197,7 +194,7 @@ withPostgres(async (client, root, restored, uri) => {
       assert.equal((await read()).version, data.version)
       console.log('R9 · local rehearsal hidden and rejected on simulated public origin')
       assert.equal(data.subscribed, false)
-      assert.equal(data.pushMode, 'private')
+      assert.equal(data.pushMode, undefined)
       assert.equal((await post({ action: 'test' })).status(), 400)
       const subscription = {
         endpoint: 'https://fcm.googleapis.com/test-local',
@@ -208,13 +205,12 @@ withPostgres(async (client, root, restored, uri) => {
           await post({
             action: 'subscribe',
             subscription: { ...subscription, endpoint: origin },
-            mode: 'private',
           })
         ).status(),
         400,
       )
       // No real push provider. There are only disabled sample tasks until unsubscribe.
-      assert.equal((await post({ action: 'subscribe', subscription, mode: 'private' })).status(), 200)
+      assert.equal((await post({ action: 'subscribe', subscription })).status(), 200)
       assert.equal((await read()).subscribed, true)
       assert.equal((await post({ action: 'unsubscribe' })).status(), 200)
       assert.equal((await read()).subscribed, false)
@@ -238,7 +234,7 @@ withPostgres(async (client, root, restored, uri) => {
         ).status(),
         200,
       )
-      assert.equal((await client.query('select * from reminder_schedule where task_id=$1', [id])).rowCount, 2)
+      assert.equal((await client.query('select * from reminder_schedule where task_id=$1', [id])).rowCount, 3)
       await page.goto('about:blank')
       await page.goto(origin + '/#reminder=' + date + '&task=' + id)
       const detail = page.getByRole('dialog', { name: 'Detail tugas' })

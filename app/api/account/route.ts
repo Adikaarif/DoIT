@@ -1,20 +1,20 @@
 import { after, NextRequest } from 'next/server'
-import { verify } from 'argon2'
+import { argon2id, hash as hashPassword, verify } from 'argon2'
 import { and, desc, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '@/db/client'
 import { devices, limits, owners } from '@/db/schema'
-import { allow, liveSessions, ownerKey, resetPassword } from '@/lib/owner'
+import { allow, hash, liveSessions, multiAccount, ownerKey, profileNameSchema, resetPassword } from '@/lib/owner'
 import { allowed, device, error, json, setCookie, signIn } from '@/lib/session'
 import { beginGoogle, googleReady } from '@/lib/google'
 import { mailReady, sendRecovery } from '@/lib/recovery'
 
 const email = z.string().trim().toLowerCase().pipe(z.email().max(254))
 const password = z.string().min(1).max(256)
-const displayName = z.string().trim().min(1).max(60).refine((name) => !/[\u0000-\u001f\u007f]/.test(name))
 const input = z.discriminatedUnion('action', [
   z.object({ action: z.literal('login'), email, password }),
-  z.object({ action: z.literal('profile-name'), displayName }),
+  z.object({ action: z.literal('signup'), email, password: password.min(15), displayName: profileNameSchema }),
+  z.object({ action: z.literal('profile-name'), displayName: profileNameSchema }),
   z.object({ action: z.literal('forgot'), email }),
   z.object({
     action: z.literal('reset'),
@@ -22,6 +22,7 @@ const input = z.discriminatedUnion('action', [
     password: password.min(15),
   }),
   z.object({ action: z.literal('google') }),
+  z.object({ action: z.literal('google-password') }),
   z.object({ action: z.literal('link'), password }),
   z.object({ action: z.literal('logout') }),
   z.object({ action: z.literal('revoke'), id: z.uuid() }),
@@ -35,18 +36,19 @@ export async function GET(req: NextRequest) {
     const current = await device(req)
     if (!current) return denied()
     const [owner] = await db
-      .select({ email: owners.email, sub: owners.googleSub })
+      .select({ email: owners.email, sub: owners.googleSub, passwordHash: owners.passwordHash })
       .from(owners)
-      .where(ownerKey)
+      .where(eq(owners.id, current.ownerId))
     const sessions = await db
       .select({ id: devices.sessionId, label: devices.label, lastSeen: devices.lastSeen })
       .from(devices)
-      .where(liveSessions())
+      .where(liveSessions(current.ownerId))
       .orderBy(desc(devices.lastSeen))
     return json({
       email: owner.email,
       linked: !!owner.sub,
       google: googleReady(),
+      canCreatePassword: multiAccount() && googleReady() && !!owner.sub && owner.passwordHash === null,
       sessions: sessions.map((s) => ({
         ...s,
         current: s.id === current.sessionId,
@@ -65,8 +67,15 @@ export async function POST(req: NextRequest) {
     const result = input.safeParse(JSON.parse(raw))
     if (!result.success) return error('Periksa isian dan tautan yang dipakai.')
     const b = result.data
+    if (b.action === 'signup') {
+      if (!multiAccount()) return error('Pendaftaran belum tersedia.', 403)
+      if (!(await allow('signup', 12))) return limited()
+      const passwordHash = await hashPassword(b.password, { type: argon2id })
+      await db.insert(owners).values({ email: b.email, passwordHash, displayName: b.displayName }).onConflictDoNothing()
+      return json({ ok: true })
+    }
     if (b.action === 'forgot') {
-      if (mailReady() && (await allow('forgot', 3))) {
+      if (mailReady() && (await allow(multiAccount() ? 'forgot:' + hash(b.email) : 'forgot', 3))) {
         after(async () => {
           try {
             await sendRecovery(b.email)
@@ -85,7 +94,7 @@ export async function POST(req: NextRequest) {
       setCookie(res, 'oidc', '', 0)
       return res
     }
-    if (b.action === 'google' || b.action === 'link') {
+    if (b.action === 'google' || b.action === 'link' || b.action === 'google-password') {
       if (!googleReady()) return error('Google belum dikonfigurasi.', 503)
       if (!(await allow('google', 20))) return limited()
       if (b.action === 'google') return await beginGoogle()
@@ -93,28 +102,50 @@ export async function POST(req: NextRequest) {
     const current = await device(req)
     if (b.action !== 'login' && !current) return denied()
     if (b.action === 'profile-name') {
-      await db.update(owners).set({ displayName: b.displayName }).where(ownerKey)
+      await db.update(owners).set({ displayName: b.displayName }).where(eq(owners.id, current!.ownerId))
       return json({ ok: true })
     }
+    if (b.action === 'google-password') {
+      if (!multiAccount()) return error('Opsi ini tidak tersedia.', 403)
+      const [owner] = await db.select().from(owners).where(eq(owners.id, current!.ownerId))
+      if (!owner?.googleSub || owner.passwordHash !== null) return error('Opsi ini tidak tersedia.', 409)
+      return await beginGoogle(current!.id, true)
+    }
     if (b.action === 'login' || b.action === 'link') {
-      if (!(await allow('password', 8))) return limited()
-      const [owner] = await db.select().from(owners).where(ownerKey)
+      const bucket = multiAccount()
+        ? b.action === 'login'
+          ? 'password:' + hash(b.email)
+          : 'link:' + current!.ownerId
+        : 'password'
+      if (!(await allow(bucket, 8))) return limited()
+      const key =
+        b.action === 'link'
+          ? eq(owners.id, current!.ownerId)
+          : multiAccount()
+            ? eq(owners.email, b.email)
+            : ownerKey
+      const [owner] = await db.select().from(owners).where(key)
       if (
         !owner?.passwordHash ||
         !(await verify(owner.passwordHash, b.password)) ||
         (b.action === 'login' && owner.email !== b.email)
       )
-        return error('Email atau kata sandi tidak sesuai.', 401)
-      await db.delete(limits).where(eq(limits.action, 'password'))
+        return error(
+          multiAccount() && b.action === 'login' && googleReady()
+            ? 'Email atau kata sandi tidak sesuai. Jika kamu pertama kali memakai Google, pilih Masuk dengan Google.'
+            : 'Email atau kata sandi tidak sesuai.',
+          401,
+        )
+      await db.delete(limits).where(eq(limits.action, bucket))
       if (b.action === 'link') {
         if (owner.googleSub) return error('Google sudah terhubung.', 409)
         return await beginGoogle(current!.id)
       }
-      return await signIn(req, json({ ok: true }), owner.passwordHash)
+      return await signIn(req, json({ ok: true }), owner.passwordHash, undefined, owner.id)
     }
     if (!current) return denied()
     const id = b.action === 'logout' ? current.sessionId : b.id
-    await db.delete(devices).where(and(liveSessions(), eq(devices.sessionId, id)))
+    await db.delete(devices).where(and(liveSessions(current.ownerId), eq(devices.sessionId, id)))
     const res = json({ ok: true })
     if (id === current.sessionId) {
       setCookie(res, 'session', '', 0)

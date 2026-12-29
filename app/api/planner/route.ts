@@ -7,9 +7,10 @@ import { z } from 'zod'
 import { db } from '@/db/client'
 import { devices, owners, planners, workerState } from '@/db/schema'
 import { command, examples, perform } from '@/lib/planner'
-import { deliver, pushEnabled } from '@/lib/push'
+import { pushEnabled } from '@/lib/push'
 import { refreshSchedule } from '@/lib/reminders'
-import { liveSessions, ownerKey } from '@/lib/owner'
+import { cloudEnabled, planCloud, syncCloud, statusId, workerStatus } from '@/lib/cloud-reminders'
+import { liveSessions, multiAccount } from '@/lib/owner'
 
 export const runtime = 'nodejs'
 const subscription = z.object({
@@ -30,24 +31,25 @@ const subscription = z.object({
     }),
   keys: z.object({ auth: z.string().min(10).max(250), p256dh: z.string().min(40).max(300) }),
 })
-const mode = z.enum(['detail', 'private'])
 const request = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('write'),
     version: z.number().int(),
+    accountId: z.number().int().positive().optional(),
     input: command,
     preview: z.string().max(500000),
   }),
-  z.object({ action: z.literal('subscribe'), subscription, mode }),
-  z.object({ action: z.literal('mode'), mode }),
+  z.object({ action: z.literal('subscribe'), subscription }),
   z.object({ action: z.literal('unsubscribe') }),
-  z.object({ action: z.literal('test') }),
 ])
-async function load() {
-  let [p] = await db.select().from(planners).where(eq(planners.id, 1))
+async function load(ownerId: number) {
+  let [p] = await db.select().from(planners).where(eq(planners.id, ownerId))
   if (!p) {
-    await db.insert(planners).values({ id: 1, data: examples() }).onConflictDoNothing()
-    ;[p] = await db.select().from(planners).where(eq(planners.id, 1))
+    await db
+      .insert(planners)
+      .values({ id: ownerId, data: multiAccount() ? { items: [], rules: [] } : examples() })
+      .onConflictDoNothing()
+    ;[p] = await db.select().from(planners).where(eq(planners.id, ownerId))
   }
   return p
 }
@@ -59,27 +61,35 @@ export async function GET(req: NextRequest) {
       const local = !process.env.PUBLIC_ORIGIN
       const setup =
         local &&
+        !multiAccount() &&
         !(await db.select({ id: owners.id }).from(owners).where(isNotNull(owners.passwordHash))).length
-      return json({ login: true, google: googleReady(), mail: mailReady(), local, setup }, 401)
+      return json(
+        { login: true, signup: multiAccount(), google: googleReady(), mail: mailReady(), local, setup },
+        401,
+      )
     }
-    const p = await load()
-    const [owner] = await db.select({ displayName: owners.displayName }).from(owners).where(ownerKey)
-    const [worker] = await db.select().from(workerState).where(eq(workerState.id, 1))
+    const p = await load(user.ownerId)
+    const multi = multiAccount()
+    const [owner] = await db
+      .select({ displayName: owners.displayName })
+      .from(owners)
+      .where(eq(owners.id, user.ownerId))
+    const [worker] = await db.select().from(workerState).where(eq(workerState.id, statusId()))
     return json({
-      pushMode: user.pushMode,
       pushEnabled: pushEnabled(),
-      worker:
-        !worker || Date.now() - worker.checkedAt.getTime() > 30000
-          ? 'offline'
-          : worker.enabled
-            ? 'ready'
-            : 'paused',
+      worker: workerStatus(worker),
       version: p.version,
+      accountId: user.ownerId,
+      multi,
       displayName: owner?.displayName ?? null,
-      data: req.nextUrl.searchParams.get('version') === String(p.version) ? undefined : p.data,
+      data:
+        req.nextUrl.searchParams.get('version') === String(p.version) &&
+        (!multi || req.nextUrl.searchParams.get('accountId') === String(user.ownerId))
+          ? undefined
+          : p.data,
       now: Date.now(),
       vapid: process.env.VAPID_PUBLIC,
-      subscribed: !!user.subscription && !!user.subscribedAt,
+      subscribed: user.pushMode === 'detail' && !!user.subscription && !!user.subscribedAt,
       local: !process.env.PUBLIC_ORIGIN,
     })
   } catch {
@@ -96,15 +106,17 @@ export async function POST(req: NextRequest) {
     if (!parsed.success) return error('Periksa kembali data yang dimasukkan.')
     const b = parsed.data
     if (!user) return error('Silakan masuk kembali.', 401)
-    const current = and(eq(devices.id, user.id), liveSessions())
-    if (b.action === 'mode' || b.action === 'unsubscribe') {
-      const update = b.action === 'mode' ? { pushMode: b.mode } : { subscription: null, subscribedAt: null }
+    const current = and(eq(devices.id, user.id), liveSessions(user.ownerId))
+    if (b.action === 'unsubscribe') {
+      const update = { subscription: null, subscribedAt: null }
       await db.update(devices).set(update).where(current)
       return json({ ok: true })
     }
     if (b.action === 'subscribe') {
+      if (!pushEnabled()) return error('Pengingat dijeda di server.', 503)
       const updated = await db.transaction(async (tx) => {
-        await tx.select({ id: owners.id }).from(owners).where(ownerKey).for('update')
+        await tx.select({ id: owners.id }).from(owners).where(eq(owners.id, user.ownerId)).for('update')
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${b.subscription.endpoint}))`)
         const [session] = await tx.select({ id: devices.id }).from(devices).where(current).for('update')
         if (!session) return false
         await tx
@@ -113,39 +125,19 @@ export async function POST(req: NextRequest) {
           .where(sql`${devices.subscription}->>'endpoint' = ${b.subscription.endpoint}`)
         await tx
           .update(devices)
-          .set({ subscription: b.subscription, subscribedAt: new Date(), pushMode: b.mode })
+          .set({ subscription: b.subscription, subscribedAt: new Date(), pushMode: 'detail' })
           .where(eq(devices.id, user.id))
+        const [planner] = await tx.select().from(planners).where(eq(planners.id, user.ownerId)).for('update')
+        if (planner) await refreshSchedule(tx, planner.data, Date.now(), user.ownerId)
         return true
       })
+      if (updated && cloudEnabled()) await planCloud(user.ownerId).catch(() => syncCloud())
       return updated ? json({ ok: true }) : error('Silakan masuk kembali.', 401)
-    }
-    if (b.action === 'test') {
-      if (!pushEnabled()) return error('Pengiriman dijeda di server.', 503)
-      if (!user.subscription || !user.subscribedAt) return error('Aktifkan pengingat terlebih dahulu.')
-      const result = await deliver(
-        user.id,
-        user.subscription,
-        {
-          title: 'DoIT',
-          body:
-            user.pushMode === 'private'
-              ? 'Uji pengingat · Privat'
-              : 'Uji pengingat · Belajar Laravel · 09:00–10:30',
-          tag: 'test',
-        },
-        60,
-      )
-      return result.status === 'accepted'
-        ? json({ ok: true })
-        : error(
-            result.status === 'expired'
-              ? 'Langganan berakhir. Aktifkan ulang pengingat.'
-              : 'Pengiriman belum terkonfirmasi. Periksa izin dan koneksi.',
-          )
     }
     if (b.input.planning?.op === 'journal' && process.env.PUBLIC_ORIGIN)
       return error('Jurnal latihan hanya tersedia secara lokal.', 403)
-    const p = await load()
+    if (multiAccount() && b.accountId !== user.ownerId) return error('Akun berubah. Muat ulang halaman.', 409)
+    const p = await load(user.ownerId)
     if (p.latest === b.input.key) return json({ ok: true })
     const stale = () => error('Jadwal berubah. Tinjau kembali sebelum menyimpan.', 409)
     if (p.version !== b.version) return stale()
@@ -156,11 +148,24 @@ export async function POST(req: NextRequest) {
       const rows = await tx
         .update(planners)
         .set({ version: p.version + 1, data: proposal.plan, latest: b.input.key })
-        .where(and(eq(planners.id, 1), eq(planners.version, p.version)))
+        .where(and(eq(planners.id, user.ownerId), eq(planners.version, p.version)))
         .returning({ id: planners.id })
-      if (rows.length && b.input.kind !== 'plan') await refreshSchedule(tx, proposal.plan)
+      if (rows.length && b.input.kind !== 'plan') {
+        if (multiAccount()) {
+          const [active] = await tx
+            .select({ id: devices.id })
+            .from(devices)
+            .where(and(liveSessions(user.ownerId), isNotNull(devices.subscription)))
+            .limit(1)
+          if (!active) return rows.length
+        }
+        await refreshSchedule(tx, proposal.plan, Date.now(), user.ownerId)
+      }
       return rows.length
     })
+    if (changed && cloudEnabled()) {
+      await planCloud(user.ownerId).catch(() => syncCloud().catch(() => console.error('Queue unavailable')))
+    }
     return changed ? json({ ok: true, date: proposal.date }) : stale()
   } catch (e) {
     return e instanceof SyntaxError

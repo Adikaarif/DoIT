@@ -202,16 +202,17 @@ Gunakan langkah dan hasil rinci [PRD bagian 5](PRD.md) untuk setiap AC. Ulangi s
 
 ## P1 · Pengingat nyata di iPhone · F4–F5
 
-Gunakan lingkungan HTTPS yang penjadwalnya independen dari laptop. Ikuti [pemasangan](DEPLOYMENT.md). Dengan izin aktif, Fokus tidak membatasi dan jaringan stabil, buat tugas uji 10 menit setidaknya dua menit ke depan. Tutup halaman, kunci layar dan matikan laptop. Ulangi tiga kali. Gunakan data contoh buatan sendiri karena data demo bawaan tidak memicu pengiriman.
+Gunakan lingkungan HTTPS yang penjadwalnya independen dari laptop. Ikuti [pemasangan](README.md). Dengan izin aktif, Fokus tidak membatasi dan jaringan stabil, buat tugas uji 10 menit setidaknya tujuh menit ke depan. Tutup halaman, kunci layar dan matikan laptop. Ulangi tiga kali. Gunakan data contoh buatan sendiri karena data demo bawaan tidak memicu pengiriman.
 
 | Pengamatan contoh | Target WIB | Server mencoba | Diterima layanan | Terlihat di layar | Isi dan jumlah |
 | --- | --- | --- | --- | --- | --- |
+| Mulai 5 menit lagi | 08.55 | - | - | - | - |
 | Mulai | 09.00 | — | — | — | — |
 | Sisa 5 menit | 09.05 | — | — | — | — |
 
 **Ambang awal usulan** — Setiap pemicu tampil satu kali dalam menit sasaran pada ketiga percobaan terkendali. Jika meleset, telusuri izin, jaringan, Fokus, status worker dan waktu server. Respons sukses layanan saja belum membuktikan pesan terlihat.
 
-- Uji Detail sebagai bawaan dan Privat pada perangkat lain. Pastikan perubahan mode sebelum pengiriman dipatuhi. Periksa layar terkunci sesuai pengaturan pratinjau sistem.
+- Periksa judul serta jam tugas. Pastikan perangkat lama yang memakai Privat tidak menerima judul sebelum aktivasi ulang. Uji dua akun pada jam yang sama. Periksa layar terkunci sesuai pengaturan pratinjau sistem.
 - Ulangi untuk slot 5 dan 6 menit, tugas selesai sebelum pengingat kedua, judul berubah, jadwal digeser, perangkat luring melewati batas dan langganan dicabut. Tidak ada pengiriman ulang pemicu lampau.
 - Jalankan dua worker di lingkungan uji, simulasikan gagal sementara dan hasil yang tidak diketahui. Periksa duplikasi. Bedakan pesan yang telanjur diserahkan ke layanan dari pengiriman baru.
 

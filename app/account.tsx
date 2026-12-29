@@ -4,11 +4,12 @@ import { ArrowRight, Check, Copy, Eye, EyeOff, KeyRound, Laptop, Smartphone } fr
 import Link from 'next/link'
 import { Modal } from './editor'
 
-export type Access = { local: boolean; google: boolean; mail: boolean; setup: boolean }
+export type Access = { local: boolean; google: boolean; mail: boolean; setup: boolean; signup?: boolean }
 type Profile = {
   email: string
   linked: boolean
   google: boolean
+  canCreatePassword?: boolean
   sessions: {
     id: string
     label: string
@@ -87,12 +88,13 @@ export function SignIn({
   reload: () => Promise<void>
 }) {
   const [forgot, forget] = useState(false)
+  const [register, setRegister] = useState(false)
   const [busy, lock] = useState(false)
   const [message, say] = useState('')
   const [copied, copy] = useState(false)
   const reduce = useReducedMotion()
   const setup = access.setup && !token
-  const mode = token ? 'reset' : forgot ? 'forgot' : 'login'
+  const mode = token ? 'reset' : forgot ? 'forgot' : register && access.signup ? 'signup' : 'login'
   async function submit(body: object) {
     lock(true)
     say('')
@@ -106,6 +108,12 @@ export function SignIn({
         resetDone()
         forget(false)
         say('Kata sandi tersimpan. Silakan masuk kembali.')
+      } else if (mode === 'signup') {
+        setRegister(false)
+        say(
+          'Coba masuk dengan email dan kata sandimu. Jika kamu sudah punya akun, gunakan cara masuk sebelumnya. Daftar ulang tidak mengubah kata sandi akun yang sudah ada.',
+        )
+        return
       } else if (mode === 'forgot')
         say('Jika email terdaftar, periksa kotak masuk untuk tautan yang berlaku 15 menit.')
       await reload()
@@ -134,7 +142,11 @@ export function SignIn({
                 ? 'Buat kata sandi'
                 : forgot
                   ? 'Lupa kata sandi?'
-                  : 'Masuk ke DoIT pribadi'}
+                  : mode === 'signup'
+                    ? 'Daftar akun DoIT'
+                    : access.signup
+                      ? 'Rencanakan harimu dengan DoIT'
+                      : 'Masuk ke DoIT pribadi'}
           </h1>
           <p>
             {setup
@@ -145,7 +157,11 @@ export function SignIn({
                   ? access.mail
                     ? 'Masukkan email pemilik untuk menerima tautan pemulihan.'
                     : 'Email pemulihan belum aktif. Jalankan perintah berikut di terminal pribadi pada server DoIT.'
-                  : 'Masuk dengan email dan kata sandi pemilik untuk membuka jadwal dan progres harianmu.'}
+                  : mode === 'signup'
+                    ? 'Buat akun untuk jadwal pribadimu.'
+                    : access.signup
+                      ? 'Susun jadwal, catat waktu kerja, dan lihat progres harianmu dalam satu tempat.'
+                      : 'Masuk dengan email dan kata sandi pemilik untuk membuka jadwal dan progres harianmu.'}
           </p>
         </div>
         {setup || (forgot && !token && !access.mail) ? (
@@ -172,13 +188,20 @@ export function SignIn({
             onSubmit={(e) => {
               e.preventDefault()
               const f = new FormData(e.currentTarget)
-              if (token && f.get('password') !== f.get('repeat')) {
+              if ((token || mode === 'signup') && f.get('password') !== f.get('repeat')) {
                 say('Kedua kata sandi perlu sama.')
                 return
               }
-              void submit({ action: mode, email: f.get('email'), password: f.get('password'), token })
+              void submit({
+                action: mode,
+                displayName: f.get('displayName'),
+                email: f.get('email'),
+                password: f.get('password'),
+                token,
+              })
             }}
           >
+            {mode === 'signup' && <NameField />}
             {!token && (
               <label>
                 Email
@@ -192,15 +215,23 @@ export function SignIn({
                 />
               </label>
             )}
-            {mode !== 'forgot' && <Password fresh={!!token} />}
-            {token && (
+            {mode !== 'forgot' && <Password fresh={!!token || mode === 'signup'} />}
+            {(token || mode === 'signup') && (
               <label>
                 Ulangi kata sandi
                 <input name="repeat" type="password" autoComplete="new-password" required maxLength={256} />
               </label>
             )}
             <button disabled={busy} className="primary">
-              {busy ? 'Memproses…' : token ? 'Simpan kata sandi' : forgot ? 'Kirim tautan' : 'Masuk'}{' '}
+              {busy
+                ? 'Memproses…'
+                : token
+                  ? 'Simpan kata sandi'
+                  : forgot
+                    ? 'Kirim tautan'
+                    : mode === 'signup'
+                      ? 'Daftar akun'
+                      : 'Masuk'}{' '}
               <ArrowRight size={17} />
             </button>
           </form>
@@ -210,14 +241,15 @@ export function SignIn({
             {message || notice}
           </p>
         )}
-        {!setup && (
+        {!setup && (mode !== 'login' || access.mail || access.local) && (
           <button
             className="link"
             type="button"
             disabled={busy}
             onClick={() => {
               if (token) resetDone()
-              forget(!token && !forgot)
+              forget(mode === 'login')
+              setRegister(false)
               say('')
               copy(false)
             }}
@@ -225,17 +257,35 @@ export function SignIn({
             {mode === 'login' ? 'Lupa kata sandi?' : 'Kembali ke halaman masuk'}
           </button>
         )}
-        {!setup && mode === 'login' && access.google && (
+        {access.signup && mode === 'login' && (
+          <button
+            className="link"
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setRegister(true)
+              say('')
+            }}
+          >
+            Daftar akun
+          </button>
+        )}
+        {!setup && (mode === 'login' || mode === 'signup') && (access.google || access.signup) && (
           <>
             <span className="auth-divider">atau</span>
             <button
               type="button"
               className="secondary"
-              disabled={busy}
+              disabled={busy || !access.google}
               onClick={() => submit({ action: 'google' })}
             >
               Masuk dengan Google
             </button>
+            {!access.google ? (
+              <small>Google belum dikonfigurasi di lingkungan ini.</small>
+            ) : access.signup && (
+              <small className="auth-google-note">Pertama kali? Google langsung membuat akun DoIT untukmu.</small>
+            )}
           </>
         )}
         {!setup && (
@@ -258,10 +308,12 @@ export function SignIn({
 export function ProfileName({
   name,
   initial,
+  editable,
   reload,
 }: {
   name: string
   initial: string
+  editable?: boolean
   reload: () => Promise<void>
 }) {
   const [editing, setEditing] = useState(false)
@@ -272,10 +324,10 @@ export function ProfileName({
       <div className="summary profile-summary">
         <span className="tile color0">{initial}</span>
         <div>
-          <h3>{name || 'Pemilik'}</h3>
+          <h3>{name || 'Profil'}</h3>
           <p>Jadwal pribadi · WIB</p>
         </div>
-        {!editing && (
+        {editable && !editing && (
           <button
             type="button"
             className="secondary"
@@ -391,6 +443,11 @@ export function Sessions({ close }: { close: () => void }) {
                 Hubungkan Google
               </button>
             </form>
+          )}
+          {profile.canCreatePassword && (
+            <button type="button" className="secondary" disabled={busy} onClick={() => act({ action: 'google-password' })}>
+              Buat kata sandi
+            </button>
           )}
           <h4 className="session-heading">Perangkat aktif</h4>
           {profile.sessions.map((s) => (

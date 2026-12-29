@@ -41,7 +41,7 @@ test('AC20–24 · explicit provisional confirmation, rescheduling and original 
   )
   const moved = run(started, 603, undefined, { kind: 'move', value: { ...task, start: 630, end: 660 } })
   const again = run(moved, 610, undefined, { kind: 'move', value: { ...task, start: 690, end: 720 } })
-  assert.equal(scheduled(again, Date.parse(date + 'T10:10:00+07:00')).length, 2)
+  assert.equal(scheduled(again, Date.parse(date + 'T10:10:00+07:00')).length, 3)
   const working = run(again, 690, { op: 'start' })
   const done = run(working, 710, { op: 'finish' })
   assert.equal(first(done).history.length, 2)

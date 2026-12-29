@@ -8,6 +8,9 @@ import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { customFetch } from 'openid-client'
 import nodemailer from 'nodemailer'
 import { withPostgres } from './test-postgres'
+import { randomUUID } from 'node:crypto'
+import { add, clock } from '../lib/time'
+import { perform, type Input } from '../lib/planner'
 
 const email = 'owner@example.test'
 const password = randomBytes(24).toString('hex')
@@ -91,8 +94,6 @@ withPostgres(async (client, _root, restored, url) => {
     const firstPlan = await (await read(first)).json()
     assert.ok(firstPlan.data)
     assert.equal(firstPlan.displayName, null)
-    assert.equal((await post('signup', { email: 'other@example.test', password })).status, 400)
-    await assert.rejects(client.query("INSERT INTO owners (id, email) VALUES (2, 'other@example.test')"), { code: '23514' })
     assert.equal((await post('profile-name', { displayName: 'Nama pemilik' })).status, 401)
     assert.equal((await post('profile-name', { displayName: ' Nama pemilik ' }, first)).status, 200)
     assert.equal((await (await read(first)).json()).displayName, 'Nama pemilik')
@@ -100,17 +101,33 @@ withPostgres(async (client, _root, restored, url) => {
 
     const keys = await generateKeyPair('RS256')
     const jwk = await exportJWK(keys.publicKey)
-    async function google(sub: string, session = '', wrongNonce = false) {
-      const res = session ? await post('link', { password }, session) : await post('google')
+    async function google(
+      sub: string,
+      session = '',
+      wrongNonce = false,
+      identity = email,
+      verified = true,
+      passwordSetup = false,
+      name?: string,
+      userInfoName?: string,
+    ) {
+      const res = passwordSetup
+        ? await post('google-password', {}, session)
+        : session
+          ? await post('link', { password }, session)
+          : await post('google')
       const opts = new URL((await res.json()).url).searchParams
       assert.equal(opts.get('code_challenge_method'), 'S256')
+      assert.equal(opts.get('scope'), process.env.MULTI_ACCOUNT === 'true' && !session ? 'openid email profile' : 'openid email')
       const config = googleConfig()
       config[customFetch] = async (url) => {
         if (String(url).endsWith('/certs')) return Response.json({ keys: [{ ...jwk, kid: 'test' }] })
+        if (String(url).endsWith('/userinfo')) return Response.json({ sub, name: userInfoName })
         assert.equal(String(url), 'https://oauth2.googleapis.com/token')
         const id_token = await new SignJWT({
-          email,
-          email_verified: true,
+          email: identity,
+          email_verified: verified,
+          name,
           nonce: wrongNonce ? 'wrong' : opts.get('nonce'),
         })
           .setProtectedHeader({ alg: 'RS256', kid: 'test' })
@@ -129,6 +146,7 @@ withPostgres(async (client, _root, restored, url) => {
       )
       const signed = await finishGoogle(req, config)
       await assert.rejects(finishGoogle(req, config))
+      if (passwordSetup) return token(signed.headers.get('location') ?? undefined)
       return cookie(signed)
     }
     await assert.rejects(google('unlinked'))
@@ -172,6 +190,107 @@ withPostgres(async (client, _root, restored, url) => {
     for (let i = 0; i < 8; i++) await post('login', { email, password: 'invalid' })
     assert.equal((await login()).status, 429)
     console.log('S2 · revocation, expiry, simulated mailbox, atomic reset, logout, rate limit OK')
+
+    assert.equal((await post('signup', { email: 'a@example.test', password, displayName: 'Ayu' })).status, 403)
+    process.env.MULTI_ACCOUNT = 'true'
+    const aMail = 'a@example.test'
+    const bMail = 'b@example.test'
+    assert.equal((await post('signup', { email: aMail, password })).status, 400)
+    assert.equal((await post('signup', { email: aMail, password, displayName: '   ' })).status, 400)
+    assert.equal((await post('signup', { email: aMail, password, displayName: ' Ayu N. ' })).status, 200)
+    await post('signup', { email: aMail.toUpperCase(), password: password + 'duplicate', displayName: 'Nama lain' })
+    assert.equal((await post('login', { email: aMail, password: password + 'duplicate' })).status, 401)
+    const a = cookie(await post('login', { email: aMail, password }))
+    await client.query("delete from auth_limits where action='google'")
+    await assert.rejects(google('same-email', '', false, aMail))
+    await assert.rejects(google('unverified', '', false, bMail, false))
+    const b = await google('google-b', '', false, bMail, true, false, '  Bianca dari Google  ')
+    const cMail = 'c@example.test'
+    const c = await google('google-c', '', false, cMail)
+    assert.equal((await (await read(c)).json()).displayName, null)
+    const c2 = await google('google-c', '', false, cMail, true, false, undefined, 'Citra dari Google')
+    assert.equal((await (await read(c2)).json()).displayName, 'Citra dari Google')
+    const baseA = await (await read(a)).json()
+    const baseB = await (await read(b)).json()
+    assert.equal(baseA.displayName, 'Ayu N.')
+    assert.equal(baseB.displayName, 'Bianca dari Google')
+    assert.equal((await post('profile-name', { displayName: 'Bianca' })).status, 401)
+    assert.equal((await post('profile-name', { displayName: 'Bianca', accountId: baseA.accountId }, b)).status, 200)
+    const b2 = await google('google-b', '', false, bMail, true, false, 'Nama Google baru')
+    assert.equal((await (await read(b2)).json()).displayName, 'Bianca')
+    assert.equal((await (await read(a)).json()).displayName, 'Ayu N.')
+    assert.notEqual(baseA.accountId, baseB.accountId)
+    assert.equal(baseA.version, baseB.version)
+    assert.deepEqual(baseA.data.items, [])
+    const mismatchedRead = await (
+      await planner.GET(
+        request(b, undefined, '/api/planner?version=' + baseA.version + '&accountId=' + baseA.accountId),
+      )
+    ).json()
+    assert.deepEqual(mismatchedRead.data, baseB.data)
+    const write = (session: string, accountId: number, title: string) => {
+      const input: Input = {
+        kind: 'save',
+        date: add(clock().date, 1),
+        key: randomUUID(),
+        value: { title, start: 540, end: 600, icon: 0, fixed: false },
+      }
+      const base = accountId === baseA.accountId ? baseA : baseB
+      const preview = perform(base.data, input)
+      assert.equal(preview.error, undefined)
+      return planner.POST(
+        request(
+          session,
+          {
+            action: 'write',
+            accountId,
+            version: base.version,
+            preview: JSON.stringify(preview.changes),
+            input,
+          },
+          '/api/planner',
+        ),
+      )
+    }
+    assert.equal((await write(b, baseA.accountId, 'Wrong account')).status, 409)
+    assert.equal((await write(a, baseA.accountId, 'Only A')).status, 200)
+    assert.equal((await write(b, baseB.accountId, 'Only B')).status, 200)
+    const exp = await import('../app/api/export/route')
+    const getExport = async (session: string) =>
+      (await exp.GET(request(session, undefined, '/api/export?format=json'))).text()
+    assert.match(await getExport(a), /Only A/)
+    assert.doesNotMatch(await getExport(a), /Only B|Wrong account/)
+    assert.match(await getExport(b), /Only B/)
+    assert.doesNotMatch(await getExport(b), /Only A|Wrong account/)
+    const bSessions = (await (await GET(request(b))).json()).sessions
+    const aSessions = (await (await GET(request(a))).json()).sessions
+    assert.equal(aSessions.length, 1)
+    assert.equal(bSessions.length, 2)
+    assert.equal((await post('revoke', { id: bSessions[0].id }, a)).status, 200)
+    assert.equal((await read(b)).status, 200)
+    assert.equal((await read(b2)).status, 200)
+    assert.equal((await setPassword(token(await resetLink(aMail)))).status, 200)
+    assert.equal((await read(a)).status, 401)
+    assert.equal((await read(b)).status, 200)
+    assert.equal((await post('google-password')).status, 401)
+    assert.equal((await (await GET(request(b))).json()).canCreatePassword, true)
+    assert.equal((await post('signup', { email: bMail, password, displayName: 'Nama lain' })).status, 200)
+    assert.equal((await post('login', { email: bMail, password })).status, 401)
+    await assert.rejects(google('different-sub', b, false, bMail, true, true))
+    const firstPassword = await google('google-b', b, false, bMail, true, true)
+    assert.equal((await setPassword(firstPassword)).status, 200)
+    assert.equal((await setPassword(firstPassword)).status, 400)
+    assert.equal((await read(b)).status, 401)
+    assert.equal((await read(b2)).status, 401)
+    const bPasswordSession = cookie(await post('login', { email: bMail, password }))
+    assert.equal((await post('google-password', {}, bPasswordSession)).status, 409)
+    assert.equal((await (await read(bPasswordSession)).json()).accountId, baseB.accountId)
+    assert.match(await getExport(bPasswordSession), /Only B/)
+    assert.doesNotMatch(await getExport(bPasswordSession), /Only A/)
+    assert.equal((await client.query('select count(*) from reminder_schedule')).rows[0].count, '0')
+    console.log(
+      'Multi-account · registration, Google identity, plan writes, exports, sessions and reset isolated',
+    )
   } finally {
     mock.restoreAll()
     await pool.end()

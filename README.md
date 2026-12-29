@@ -1,6 +1,6 @@
 # DoIT
 
-DoIT adalah aplikasi web untuk merencanakan hari dengan blok waktu, mencatat durasi kerja aktual, dan mengevaluasi selisih antara rencana dan hasil. Cocok untuk penggunaan pribadi dengan satu akun pemilik.
+DoIT adalah aplikasi web untuk merencanakan hari dengan blok waktu, mencatat durasi kerja aktual, dan mengevaluasi selisih antara rencana dan hasil. Kamu bisa menjalankannya untuk satu akun pemilik atau untuk beberapa akun dengan jadwal terpisah.
 
 ## Fitur
 
@@ -26,10 +26,11 @@ Siapkan **Node.js 24**, **npm**, dan **PostgreSQL**. Di Windows, PostgreSQL bisa
 
    ```dotenv
    DATABASE_URL=postgresql://nama_role:kata_sandi@127.0.0.1:5432/dika_tasks
+   MULTI_ACCOUNT=false
    PUSH_ENABLED=false
    ```
 
-   Konfigurasi ini cukup untuk mencoba jadwal, timer, dan evaluasi. Pengingat, login Google untuk pemilik, dan email pemulihan bersifat opsional.
+   Konfigurasi ini cukup untuk mencoba jadwal, timer, dan evaluasi. Untuk pengingat, Google OAuth, atau email pemulihan, gunakan konfigurasi tambahan sesuai panduan operasi.
 
 4. Pasang dependensi, jalankan migrasi, dan mulai aplikasi.
 
@@ -42,15 +43,25 @@ Siapkan **Node.js 24**, **npm**, dan **PostgreSQL**. Di Windows, PostgreSQL bisa
 
 5. Biarkan terminal server berjalan dan buka aplikasi. [DoIT di localhost](http://127.0.0.1:3000)
 
-### Membuat akun pemilik setelah clone
+### Membuat akun setelah clone
 
-Setiap instalasi DoIT memiliki satu akun pemilik. Clone repo membawa kode aplikasi, sementara akun dan jadwal dibuat di database instalasimu. Aktivasi akun pertama dilakukan lewat terminal privat. Halaman web digunakan untuk masuk setelah aktivasi.
+#### Mode pemilik tunggal
+
+Dengan `MULTI_ACCOUNT=false`, halaman masuk menyediakan akses untuk satu pemilik. Aktivasi akun pertamanya dilakukan dari terminal yang punya akses ke database instalasimu.
 
 1. Buka terminal kedua dari folder proyek dan jalankan `npm run owner:setup`.
 2. Masukkan email yang kamu kuasai, ketik `YA`, lalu buka tautan sekali pakai dari terminal dalam 15 menit.
 3. Buat kata sandi minimal 15 karakter lalu masuk. Gunakan **Profil → Akun dan perangkat** untuk melihat atau mencabut sesi.
 
-Ubah nama yang tampil lewat **Profil → Edit**. Untuk pemulihan akses lokal tanpa SMTP, jalankan `npm run owner:recover` dari terminal privat. Simpan tautan aktivasi dan pemulihan untuk pemilik akun.
+Untuk pemulihan akses lokal tanpa SMTP, jalankan `npm run owner:recover` dari terminal privat. Simpan tautan aktivasi dan pemulihan untuk pemilik akun.
+
+#### Mode multiakun
+
+Gunakan database kosong tersendiri dan ubah `MULTI_ACCOUNT=true` di `.env` sebelum menjalankan migrasi, build, dan server. Di halaman masuk akan muncul **Daftar akun**. Pengguna mengisi nama, email, dan kata sandi minimal 15 karakter, lalu masuk dengan kredensialnya. Nama dapat diubah lewat **Profil → Edit**.
+
+Verifikasi email pada pendaftaran mandiri belum tersedia. Gunakan data uji untuk instalasi multiakun. Login Google bersifat opsional dan memakai klien OAuth milik instalasimu.
+
+Kedua mode memakai database yang kamu atur. Clone repo hanya membawa kode, sehingga kamu membuat akun dan jadwal sendiri di instalasimu.
 
 ### Alur penggunaan
 
@@ -79,7 +90,9 @@ Uji integrasi memakai data sintetis dan PostgreSQL sementara. Beberapa uji membu
 
 ## Status dan dokumentasi
 
-DoIT saat ini bisa dicoba secara lokal. Akses dari iPhone melalui jaringan dan pengingat saat laptop mati memerlukan server HTTPS yang dapat dijangkau serta worker yang tetap berjalan. Pengiriman nyata ke iPhone fisik dan uji pemakaian tujuh hari resmi masih menunggu verifikasi.
+[DoIT Planner](https://doit-planner.vercel.app/) dan versi pribadi mendukung Web Push per perangkat. Buka Pengingat dan aktifkan dari perangkat yang akan menerima judul dan jam tugas. Untuk tugas pukul 09.00–10.00, pengingat dikirim pukul 08.55, 09.00, dan 09.55 WIB. Tugas berdurasi maksimal lima menit tidak mendapat pengingat akhir terpisah. Perangkat yang sebelumnya memakai Privat harus mengaktifkan ulang pengingat.
+
+Untuk Vercel, gunakan database terpisah per instalasi, PUBLIC_ORIGIN HTTPS, PUSH_ENABLED=true, VAPID_PUBLIC, VAPID_PRIVATE, VAPID_CONTACT, dan CRON_SECRET di produksi. Simpan kunci privat dan rahasia cron di pengaturan server. Sertakan vercel.json untuk antrean dan sinkronisasi harian. Di lingkungan lokal, jalankan worker terpisah. Uji dengan dua akun pada jam yang sama dan periksa bahwa setiap perangkat hanya menerima judul tugas akunnya sendiri.
 
 - [Roadmap](TASKS.md)
 - [Pengujian](TESTING.md)

@@ -972,6 +972,9 @@ em {
   border-top: 1px solid var(--edge);
   padding-top: 16px;
 }
+.sign-in .auth-google-note {
+  justify-content: center;
+}
 .public-info {
   width: min(92%, 620px);
   padding: clamp(20px, 5vw, 36px);

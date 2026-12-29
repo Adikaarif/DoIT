@@ -17,14 +17,15 @@ const options = z.union([
 export async function GET(req: NextRequest) {
   try {
     if (!allowed(req)) return error('Alamat aplikasi tidak sesuai.', 403)
-    if (!(await device(req))) return error('Masuk kembali untuk mengunduh data.', 401)
+    const user = await device(req)
+    if (!user) return error('Masuk kembali untuk mengunduh data.', 401)
     const result = options.safeParse(Object.fromEntries(req.nextUrl.searchParams))
     if (!result.success) return error('Pilih format dan rentang tanggal yang valid, maksimal 366 hari.')
     const q = result.data
     const [p] = await db
       .select({ data: planners.data, version: planners.version })
       .from(planners)
-      .where(eq(planners.id, 1))
+      .where(eq(planners.id, user.ownerId))
     if (!p) return error('Jadwal belum tersedia.', 404)
     const now = Date.now()
     const label = q.format === 'csv' ? q.from + '_' + q.to : clock(now).date

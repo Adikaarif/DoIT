@@ -72,7 +72,8 @@ withPostgres(async (client, _root, restored, uri) => {
       .insert(devices)
       .values([
         device('a'),
-        { ...device('b'), pushMode: 'private' },
+        device('b'),
+        { ...device('legacy'), pushMode: 'private' },
         { ...device('old'), expires: new Date(0) },
         { ...device('other'), origin: 'https://other.invalid' },
         { ...device('late'), subscribedAt: new Date(base + 1000) },
@@ -93,19 +94,18 @@ withPostgres(async (client, _root, restored, uri) => {
     await Promise.all([run(), run()])
     assert.equal(calls.length, 2)
     assert.match(calls.find((c) => c.id === 'a')!.payload.body, /Uji privat/)
-    assert.doesNotMatch(JSON.stringify(calls.find((c) => c.id === 'b')!.payload), /Uji privat/)
+    assert.match(JSON.stringify(calls.find((c) => c.id === 'b')!.payload), /Uji privat/)
     assert.equal(calls[0].ttl, 58)
     await save(plan({ ...task, title: 'Judul baru' }))
     await run()
     assert.equal(calls.length, 2)
     await db.delete(devices).where(eq(devices.id, 'late'))
-    await db.update(devices).set({ pushMode: 'detail' }).where(eq(devices.id, 'b'))
     at = base + 55 * 60000
     await run()
     assert.equal(calls.length, 4)
     for (const c of calls.slice(2)) assert.match(c.payload.body, /Sisa 5 menit.*Judul baru/)
     console.log(
-      'AC16 simulated · 09:00/09:55 WIB, 2 workers, current title/mode, TTL and session filtering OK',
+      'AC16 simulated · 09:00/09:55 WIB, 2 workers, detail and legacy privacy, TTL and session filtering OK',
     )
     await db.delete(devices).where(eq(devices.id, 'b'))
     const next = { ...task, id: 'B', start: 600, end: 660 }
@@ -115,7 +115,7 @@ withPostgres(async (client, _root, restored, uri) => {
       assert.deepEqual(await times(), [])
     }
     await save(plan({ ...next, start: 660, end: 720 }))
-    assert.deepEqual(await times(), [120, 175])
+    assert.deepEqual(await times(), [115, 120, 175])
     at = base + 60 * 60000 + 2000
     await save(plan(next))
     assert.deepEqual(await times(), [115])
@@ -166,14 +166,53 @@ withPostgres(async (client, _root, restored, uri) => {
       assert.ok(outcomes.some(([s, n]) => s === status && n === attempts))
     console.log('AC19 · expiry, no late replay, unknown response, retry budget and Retry-After OK')
     await save({ items: [], rules: [{ ...fields, id: 'daily', from: date, days: [0, 1, 2, 3, 4, 5, 6] }] })
-    assert.deepEqual(await times(), [1440, 1495])
+    assert.deepEqual(await times(), [1435, 1440, 1495])
     at = base + 15 * 3600000
     await Promise.all([run(), run()])
-    assert.deepEqual(await times(), [1440, 1495, 2880, 2935])
+    assert.deepEqual(await times(), [1435, 1440, 1495, 2875, 2880, 2935])
     at = base + 1442 * 60000
     await run()
     assert.ok((await db.select().from(workerState))[0].missed >= 1)
     assert.equal(calls.length, 12)
+    const midnight = scheduled(plan({ ...task, start: 2, end: 7 }), base - 10 * 3600000)
+    assert.deepEqual(
+      midnight.map((j) => j.kind),
+      ['before', 'start'],
+    )
+    assert.equal(+midnight[0].target, base - 543 * 60000)
+    failure = undefined
+    // Restart the simulated clock for the separate multi-account environment.
+    await db.delete(workerState)
+    const personal = await times()
+    process.env.MULTI_ACCOUNT = 'true'
+    const two = [2, 20]
+    at = base - 6 * 60000
+    for (const id of two) {
+      await db.insert(owners).values({ id, email: id + '@example.test' })
+      await db.insert(devices).values({ ...device(String(id)), ownerId: id })
+      await db.insert(planners).values({ id, data: plan({ ...task, title: 'Owner ' + id }) })
+    }
+    await tick(() => at, send, true)
+    assert.deepEqual(await times(), [-5, -5, 0, 0, 55, 55, ...personal])
+    await db.transaction((tx) => refreshSchedule(tx, plan({ ...task, title: 'Owner 2' }), at, 2))
+    calls.length = 0
+    at = base - 5 * 60000
+    await Promise.all([run(), run()])
+    assert.deepEqual(calls.map((c) => c.id).sort(), ['2', '20'])
+    for (const c of calls) assert.ok(c.payload.body.includes('Mulai 5 menit lagi · Owner ' + c.id + ' ·'))
+    await db.transaction(async tx => {
+      await tx.update(planners).set({ data: plan() }).where(eq(planners.id, 2))
+      await refreshSchedule(tx, plan(), at, 2)
+    })
+    assert.deepEqual(await times(), [-5, 0, 55, ...personal])
+    at = base
+    await run()
+    at = base + 55 * 60000
+    await run()
+    assert.deepEqual(calls.slice(2).map(c => c.id), ['20', '20'])
+    assert.match(calls[2].payload.body, /Saatnya mulai.*Owner 20/)
+    assert.match(calls[3].payload.body, /Sisa 5 menit.*Owner 20/)
+    console.log('Pre-start, midnight, per-owner dispatch, duplicate suppression and isolated edits OK')
     console.log('AC47 · WIB rollover and missed trigger accounting OK')
   } finally {
     await pool.end()

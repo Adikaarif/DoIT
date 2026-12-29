@@ -1,0 +1,8 @@
+{
+  "functions": {
+    "app/api/queues/reminders/route.ts": {
+      "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "doit-reminders" }]
+    }
+  },
+  "crons": [{ "path": "/api/reminders/daily", "schedule": "0 17 * * *" }]
+}

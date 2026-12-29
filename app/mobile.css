@@ -1,14 +1,5 @@
-.push-options {
-  margin: 20px 0 12px;
-  border: 0;
-  padding: 0;
-  min-width: 0;
-}
-.push-options legend {
-  font-weight: 700;
-  margin-bottom: 8px;
-}
 .push-preview {
+  margin: 20px 0 12px;
   background: #f4f2fc;
   color: #393556;
   border: 1px solid #e7e2fa;

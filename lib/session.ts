@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { and, eq, lt } from 'drizzle-orm'
 import { db } from '../db/client'
 import { devices, owners } from '../db/schema'
-import { hash, liveSessions, origin, ownerKey, secret } from './owner'
+import { hash, liveSessions, multiAccount, origin, secret } from './owner'
 
 export const json = (value: unknown, status = 200) =>
   NextResponse.json(value, { status, headers: { 'Cache-Control': 'private, no-store' } })
@@ -38,10 +38,10 @@ export async function device(req: NextRequest) {
   const [current] = await db
     .select()
     .from(devices)
-    .where(and(liveSessions(), eq(devices.id, sessionKey(req))))
+    .where(and(liveSessions(multiAccount() ? null : 1), eq(devices.id, sessionKey(req))))
   if (current && Date.now() - current.lastSeen.getTime() >= 60000)
     await db.update(devices).set({ lastSeen: new Date() }).where(eq(devices.id, current.id))
-  return current
+  return current?.ownerId == null ? undefined : { ...current, ownerId: current.ownerId }
 }
 function deviceName(req: NextRequest) {
   const ua = req.headers.get('user-agent') || ''
@@ -57,15 +57,27 @@ function deviceName(req: NextRequest) {
           : 'Web'
   return platform + ' · ' + browser
 }
-export async function signIn(req: NextRequest, res: NextResponse, passwordHash: string, linkSub?: string) {
+export async function signIn(
+  req: NextRequest,
+  res: NextResponse,
+  passwordHash: string | null,
+  linkSub?: string,
+  ownerId = 1,
+  googleSub?: string,
+) {
   const token = secret(),
     maxAge = 30 * 86400
   const ok = await db.transaction(async (tx) => {
+    const ownerKey = eq(owners.id, ownerId)
     const [owner] = await tx.select().from(owners).where(ownerKey).for('update')
-    if (!owner || owner.passwordHash !== passwordHash) return false
+    if (
+      !owner ||
+      (googleSub ? owner.googleSub !== googleSub : !passwordHash || owner.passwordHash !== passwordHash)
+    )
+      return false
     const [old] = await tx
       .delete(devices)
-      .where(and(liveSessions(), eq(devices.id, sessionKey(req))))
+      .where(and(liveSessions(ownerId), eq(devices.id, sessionKey(req))))
       .returning()
     if (linkSub) {
       if (!old || owner.googleSub) throw Error('Tautan tidak berlaku')
@@ -74,7 +86,7 @@ export async function signIn(req: NextRequest, res: NextResponse, passwordHash: 
     await tx.delete(devices).where(lt(devices.expires, new Date()))
     await tx.insert(devices).values({
       id: hash(token),
-      ownerId: 1,
+      ownerId,
       origin: origin(),
       label: deviceName(req),
       expires: new Date(Date.now() + maxAge * 1000),

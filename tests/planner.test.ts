@@ -98,8 +98,8 @@ test('completion right at deadline, undo, and alerts', () => {
   assert.equal(stats(agenda(q, date)).timely, null)
   assert.equal(stats([{ ...q.items[0], actualEnd: 600 }]).timely, 1)
   assert.equal(stats(agenda(run(q, { kind: 'toggle', id }), date)).done, 0)
-  assert.deepEqual(alerts(item(600, 605)), [600])
-  assert.deepEqual(alerts(item(600, 606)), [600, 601])
+  assert.deepEqual(alerts(item(600, 605)), [595, 600])
+  assert.deepEqual(alerts(item(600, 606)), [595, 600, 601])
   assert.deepEqual(alerts(item(555, 600), true), [595])
 })
 test('0.7 report time stays independent of actual completion and duration', () => {

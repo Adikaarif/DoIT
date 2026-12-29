@@ -166,7 +166,7 @@ export async function checkOperations(
   for (const page of [a, b]) {
     const btn = (name: string) => page.getByRole('button', { name, exact: true })
     if (page === b) await page.setViewportSize({ width: 360, height: 740 })
-    await btn('Profil akun').click()
+    await btn('Profil Adika').click()
     await btn('Ekspor data').click()
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('Dari tanggal').fill(date)
@@ -247,7 +247,7 @@ export async function checkOperations(
       console.log('R8 → R7 web + paused worker → R8 · timer, history and writes OK')
     }
   })
-  await a.getByRole('button', { name: 'Profil akun' }).click()
+  await a.getByRole('button', { name: 'Profil Adika' }).click()
   await a.getByRole('button', { name: 'Akun dan perangkat' }).click()
   await a.getByRole('button', { name: 'Cabut', exact: true }).click()
   await a.getByRole('button', { name: 'Ya, cabut' }).click()

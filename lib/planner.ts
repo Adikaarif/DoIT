@@ -130,8 +130,9 @@ export function stats(tasks: Task[]) {
   }
 }
 export function alerts(t: Fields, extended = false) {
-  return [...(extended ? [] : [t.start]), ...(t.end - t.start > 5 ? [t.end - 5] : [])]
+  return [...(extended ? [] : [t.start - 5, t.start]), ...(t.end - t.start > 5 ? [t.end - 5] : [])]
 }
+export const reminderLabel = (at: number) => at < 0 ? time(1440 + at) + ' (hari sebelumnya)' : time(at)
 export function reminderTimes(t: Task) {
   if (closed(t)) return []
   const change = t.history.at(-1)?.action
@@ -174,8 +175,8 @@ function preview(t: Task, old?: Task): Preview {
     important: starWarning(old, t),
     minutes: (old ? lengthOf(old) + ' → ' : '') + lengthOf(t) + ' menit',
     alert:
-      (old ? (reminderTimes(old).map(time).join(' · ') || 'Tidak ada') + ' → ' : '') +
-      (reminderTimes(t).map(time).join(' · ') || 'Tidak ada'),
+      (old ? (reminderTimes(old).map(reminderLabel).join(' · ') || 'Tidak ada') + ' → ' : '') +
+      (reminderTimes(t).map(reminderLabel).join(' · ') || 'Tidak ada'),
   }
 }
 function valid(s: Slot) {

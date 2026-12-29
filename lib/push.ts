@@ -4,16 +4,22 @@ import { db } from '../db/client'
 import { devices } from '../db/schema'
 import { time } from './time'
 import type { Task } from './planner'
+import { multiAccount } from './owner'
 
-export type Mode = 'detail' | 'private'
 export type Message = { title: string; body: string; tag: string; date?: string; taskId?: string }
-export const pushEnabled = () => process.env.PUSH_ENABLED !== 'false'
+export const pushEnabled = () =>
+  multiAccount() ? process.env.PUSH_ENABLED === 'true' : process.env.PUSH_ENABLED !== 'false'
 
-export function message(task: Task, kind: 'start' | 'end', mode: Mode, tag: string): Message {
-  const label = kind === 'start' ? 'Saatnya mulai' : 'Sisa 5 menit'
-  const when = kind === 'start' ? time(task.start) + '–' + time(task.end) : 'selesai ' + time(task.end)
-  const title = mode === 'detail' ? task.title + ' · ' : ''
-  return { title: 'DoIT', body: label + ' · ' + title + when, tag, date: task.date, taskId: task.id }
+export function message(task: Task, kind: 'before' | 'start' | 'end', tag: string): Message {
+  const label = { before: 'Mulai 5 menit lagi', start: 'Saatnya mulai', end: 'Sisa 5 menit' }[kind]
+  const when = kind === 'end' ? 'selesai ' + time(task.end) : time(task.start) + '–' + time(task.end)
+  return {
+    title: 'DoIT',
+    body: label + ' · ' + task.title + ' · ' + when,
+    tag,
+    date: task.date,
+    taskId: task.id,
+  }
 }
 
 export async function notify(sub: webpush.PushSubscription, payload: Message, ttl: number) {

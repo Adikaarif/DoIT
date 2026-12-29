@@ -62,12 +62,13 @@ function usePreference(key: string, initial: () => boolean) {
 }
 
 type State = {
+  accountId: number
+  multi?: boolean
   displayName?: string | null
   version: number
   data: Plan
   now: number
   vapid: string
-  pushMode: 'detail' | 'private'
   worker: 'offline' | 'paused' | 'ready'
   pushEnabled: boolean
   subscribed: boolean
@@ -100,7 +101,6 @@ function Notifications({
 }) {
   const [message, set] = useState('')
   const [busy, lock] = useState(false)
-  const [mode, chooseMode] = useState(state.pushMode)
   const supported = 'Notification' in window && 'PushManager' in window && 'serviceWorker' in navigator
   const [permission, permissionChanged] = useState(supported ? Notification.permission : 'default')
   const [missing, setMissing] = useState(false)
@@ -118,19 +118,12 @@ function Notifications({
     void check().catch(() => setMissing(true))
   }, [supported, state.subscribed])
 
-  async function handle(action: 'test' | 'subscribe' | 'unsubscribe' | 'mode', next = mode) {
+  async function handle(action: 'subscribe' | 'unsubscribe') {
     if (busy) return
     lock(true)
     set('')
     try {
-      if (action === 'mode') {
-        await post({ action, mode: next })
-        chooseMode(next)
-        set('Mode pengingat disimpan untuk perangkat ini.')
-      } else if (action === 'test') {
-        await post({ action })
-        set('Layanan push menerima pesan uji. Periksa apakah notifikasi muncul di perangkat ini.')
-      } else if (action === 'unsubscribe') {
+      if (action === 'unsubscribe') {
         await post({ action })
         const reg = await navigator.serviceWorker?.getRegistration()
         await (await reg?.pushManager.getSubscription())?.unsubscribe()
@@ -153,9 +146,9 @@ function Notifications({
           }
         }
         sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: state.vapid })
-        await post({ action, subscription: sub.toJSON(), mode })
+        await post({ action, subscription: sub.toJSON() })
         setMissing(false)
-        set('Pengingat aktif. Kirim pesan uji untuk memeriksa perangkat ini.')
+        set('Pengingat aktif di perangkat ini.')
       }
     } catch (e) {
       set(
@@ -176,37 +169,16 @@ function Notifications({
         </span>
         <div>
           <b>{active ? 'Aktif' : 'Belum aktif'} di perangkat ini</b>
-          <p>Saat mulai dan 5 menit sebelum selesai.</p>
+          <p>5 menit sebelum mulai, saat mulai, dan 5 menit sebelum selesai.</p>
         </div>
       </div>
-      <fieldset className="push-options" disabled={busy}>
-        <legend>Isi notifikasi</legend>
-        <div className="segments">
-          {(['detail', 'private'] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={mode === value}
-              onClick={() => void handle('mode', value)}
-            >
-              {value === 'detail' ? 'Detail' : 'Privat'}
-            </button>
-          ))}
-        </div>
-      </fieldset>
       <div className="push-preview">
         <strong>
           <img src="/logo.svg" alt="" width="20" height="20" />
           DoIT <small>Pratinjau</small>
         </strong>
-        Saatnya mulai · {mode === 'detail' ? 'Belajar Laravel · ' : ''}09:00–10:30
+        Mulai 5 menit lagi · Belajar Laravel · 09:00–10:30
       </div>
-      <p>
-        {mode === 'detail'
-          ? 'Judul tugas bisa terlihat di layar terkunci. Pilih Privat untuk menyembunyikannya.'
-          : 'Hanya waktu yang ditampilkan. Judul tugas disembunyikan.'}
-      </p>
-      <p>Untuk tugas hingga 5 menit, hanya ada pengingat mulai. Tugas contoh tidak mengirim notifikasi.</p>
       {!supported && (
         <p className="notice">
           Di iPhone, buka aplikasi lewat Safari dengan HTTPS, tambahkan ke Layar Utama, lalu buka dari
@@ -235,11 +207,6 @@ function Notifications({
         </p>
       )}
       <div className="actions">
-        {active && (
-          <button className="secondary" disabled={busy || !available} onClick={() => handle('test')}>
-            Kirim uji
-          </button>
-        )}
         {state.subscribed && (
           <button className="secondary" disabled={busy} onClick={() => handle('unsubscribe')}>
             Nonaktifkan
@@ -280,6 +247,7 @@ export default function Home() {
     offset = useRef(0),
     loading = useRef(0),
     version = useRef(0)
+  const accountId = useRef<number | undefined>(undefined)
   const { date: today, minute } = clock(stamp)
   const [selected, pick] = useState('')
   const date = selected || today
@@ -310,7 +278,10 @@ export default function Home() {
   const reload = useCallback(async () => {
     const request = ++loading.current
     try {
-      const res = await fetch('/api/planner?version=' + version.current, { cache: 'no-store' })
+      const res = await fetch(
+        '/api/planner?version=' + version.current + '&accountId=' + (accountId.current ?? ''),
+        { cache: 'no-store' },
+      )
       const data = await res.json()
       if (request !== loading.current) return
       if ((res.ok || data.login) && incoming.current) {
@@ -325,10 +296,16 @@ export default function Home() {
         warn('')
         setState(undefined)
         version.current = 0
+        accountId.current = undefined
         setModal(null)
         return
       }
       if (!res.ok) throw new Error(data.error)
+      if (accountId.current && accountId.current !== data.accountId) {
+        location.reload()
+        return
+      }
+      accountId.current = data.accountId
       version.current = data.version
       offset.current = data.now - Date.now()
       setStamp(data.now)
@@ -432,6 +409,7 @@ export default function Home() {
       const res = await post({
         action: 'write',
         version: state.version,
+        accountId: state.accountId,
         input,
         preview: JSON.stringify(preview.changes),
       })
@@ -577,7 +555,7 @@ export default function Home() {
   }
   const cal = <Calendar date={date} key={date} today={today} plan={plan} select={select} />
   const samples = plan.items.some((t) => t.sample && !t.removed)
-  const profileName = state.displayName || 'Pemilik'
+  const profileName = state.displayName || (state.multi ? 'Profil' : 'Adika')
   const avatarInitial = Array.from(profileName)[0].toLocaleUpperCase('id')
   return (
     <MotionConfig reducedMotion="user">
@@ -607,7 +585,11 @@ export default function Home() {
               {state.subscribed && <i />}
             </button>
             <span className="divider" />
-            <button className="avatar" onClick={() => setModal('profile')} aria-label="Profil akun">
+            <button
+              className="avatar"
+              onClick={() => setModal('profile')}
+              aria-label={state.multi ? 'Profil akun' : `Profil ${profileName}`}
+            >
               <span>{avatarInitial}</span>
               <b>{profileName}</b>
               <ChevronDown size={16} />
@@ -890,7 +872,12 @@ export default function Home() {
       )}
       {modal === 'profile' && (
         <Modal close={close} title="Profil">
-          <ProfileName name={state.displayName ?? ''} initial={avatarInitial} reload={reload} />
+          <ProfileName
+            name={state.multi ? state.displayName ?? '' : profileName}
+            initial={avatarInitial}
+            editable
+            reload={reload}
+          />
           <p>
             {state.local
               ? 'Prototipe lokal di komputer ini. Untuk sinkronisasi iPhone diperlukan server HTTPS yang sama.'
