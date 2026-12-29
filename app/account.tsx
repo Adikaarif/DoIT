@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { ArrowRight, Check, Copy, Eye, EyeOff, KeyRound, Laptop, Smartphone } from 'lucide-react'
+import Link from 'next/link'
 import { Modal } from './editor'
 
 export type Access = { local: boolean; google: boolean; mail: boolean; setup: boolean }
@@ -26,6 +27,23 @@ export async function account(body?: object) {
   const data = await res.json()
   if (!res.ok) throw Error(data.error || 'Gagal membuka akun.')
   return data
+}
+
+function NameField({ value, autoFocus }: { value?: string; autoFocus?: boolean }) {
+  return (
+    <label>
+      Nama
+      <input
+        name="displayName"
+        autoComplete="name"
+        placeholder="Nama yang tampil di profil"
+        defaultValue={value}
+        autoFocus={autoFocus}
+        maxLength={60}
+        required
+      />
+    </label>
+  )
 }
 
 function Password({ fresh = false }: { fresh?: boolean }) {
@@ -116,7 +134,7 @@ export function SignIn({
                 ? 'Buat kata sandi'
                 : forgot
                   ? 'Lupa kata sandi?'
-                  : 'Masuk ke DoIT'}
+                  : 'Masuk ke DoIT pribadi'}
           </h1>
           <p>
             {setup
@@ -127,7 +145,7 @@ export function SignIn({
                   ? access.mail
                     ? 'Masukkan email pemilik untuk menerima tautan pemulihan.'
                     : 'Email pemulihan belum aktif. Jalankan perintah berikut di terminal pribadi pada server DoIT.'
-                  : 'Masuk untuk melihat jadwal dan progres harianmu.'}
+                  : 'Masuk dengan email dan kata sandi pemilik untuk membuka jadwal dan progres harianmu.'}
           </p>
         </div>
         {setup || (forgot && !token && !access.mail) ? (
@@ -220,6 +238,13 @@ export function SignIn({
             </button>
           </>
         )}
+        {!setup && (
+          <nav className="auth-info" aria-label="Informasi DoIT">
+            <Link href="/tentang">Tentang</Link>
+            <Link href="/privasi">Privasi</Link>
+            <Link href="/ketentuan">Ketentuan penggunaan</Link>
+          </nav>
+        )}
         {setup && (
           <small>
             <KeyRound size={15} /> Akses khusus pemilik
@@ -227,6 +252,88 @@ export function SignIn({
         )}
       </motion.section>
     </main>
+  )
+}
+
+export function ProfileName({
+  name,
+  initial,
+  reload,
+}: {
+  name: string
+  initial: string
+  reload: () => Promise<void>
+}) {
+  const [editing, setEditing] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  return (
+    <>
+      <div className="summary profile-summary">
+        <span className="tile color0">{initial}</span>
+        <div>
+          <h3>{name || 'Pemilik'}</h3>
+          <p>Jadwal pribadi · WIB</p>
+        </div>
+        {!editing && (
+          <button
+            type="button"
+            className="secondary"
+            aria-label="Edit nama profil"
+            onClick={() => {
+              setMessage('')
+              setEditing(true)
+            }}
+          >
+            Edit
+          </button>
+        )}
+      </div>
+      {editing && (
+        <form
+          className="profile-name"
+          onSubmit={async (event) => {
+            event.preventDefault()
+            const displayName = String(new FormData(event.currentTarget).get('displayName') ?? '').trim()
+            setMessage('')
+            if (!displayName) {
+              setMessage('Masukkan nama profilmu.')
+              return
+            }
+            setBusy(true)
+            try {
+              await account({ action: 'profile-name', displayName })
+              await reload()
+              setEditing(false)
+              setMessage('Nama profil tersimpan.')
+            } catch (error) {
+              setMessage((error as Error).message)
+            } finally {
+              setBusy(false)
+            }
+          }}
+        >
+          <NameField value={name} autoFocus />
+          <div className="actions">
+            <button
+              type="button"
+              className="link"
+              disabled={busy}
+              onClick={() => {
+                setMessage('')
+                setEditing(false)
+              }}
+            >
+              Batal
+            </button>
+            <button className="secondary" disabled={busy}>
+              Simpan nama
+            </button>
+          </div>
+        </form>
+      )}
+      {message && <p role="status">{message}</p>}
+    </>
   )
 }
 

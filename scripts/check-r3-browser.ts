@@ -174,7 +174,7 @@ withPostgres(async (client, root, restored, uri) => {
         page.request.post(path, { headers: { origin }, data, ignoreHTTPSErrors: true })
       const read = async () => (await page.request.get(path, { ignoreHTTPSErrors: true })).json()
       const data = await read()
-      await btn('Profil Adika').click()
+      await btn('Profil akun').click()
       await expect(btn('Jurnal 7 hari')).toHaveCount(0)
       await btn('Tutup').click()
       const practiceDate = clock().date

@@ -11,8 +11,10 @@ import { mailReady, sendRecovery } from '@/lib/recovery'
 
 const email = z.string().trim().toLowerCase().pipe(z.email().max(254))
 const password = z.string().min(1).max(256)
+const displayName = z.string().trim().min(1).max(60).refine((name) => !/[\u0000-\u001f\u007f]/.test(name))
 const input = z.discriminatedUnion('action', [
   z.object({ action: z.literal('login'), email, password }),
+  z.object({ action: z.literal('profile-name'), displayName }),
   z.object({ action: z.literal('forgot'), email }),
   z.object({
     action: z.literal('reset'),
@@ -90,6 +92,10 @@ export async function POST(req: NextRequest) {
     }
     const current = await device(req)
     if (b.action !== 'login' && !current) return denied()
+    if (b.action === 'profile-name') {
+      await db.update(owners).set({ displayName: b.displayName }).where(ownerKey)
+      return json({ ok: true })
+    }
     if (b.action === 'login' || b.action === 'link') {
       if (!(await allow('password', 8))) return limited()
       const [owner] = await db.select().from(owners).where(ownerKey)

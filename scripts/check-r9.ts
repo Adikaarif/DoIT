@@ -17,7 +17,7 @@ export async function checkJournal(
   const from = add(date, -6)
   const btn = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
   const open = async (p: Page) => {
-    await btn(p, 'Profil Adika').click()
+    await btn(p, 'Profil akun').click()
     await btn(p, 'Jurnal 7 hari').click()
     await p.getByText('Latihan lokal', { exact: true }).waitFor()
   }

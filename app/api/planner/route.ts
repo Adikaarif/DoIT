@@ -63,6 +63,7 @@ export async function GET(req: NextRequest) {
       return json({ login: true, google: googleReady(), mail: mailReady(), local, setup }, 401)
     }
     const p = await load()
+    const [owner] = await db.select({ displayName: owners.displayName }).from(owners).where(ownerKey)
     const [worker] = await db.select().from(workerState).where(eq(workerState.id, 1))
     return json({
       pushMode: user.pushMode,
@@ -74,6 +75,7 @@ export async function GET(req: NextRequest) {
             ? 'ready'
             : 'paused',
       version: p.version,
+      displayName: owner?.displayName ?? null,
       data: req.nextUrl.searchParams.get('version') === String(p.version) ? undefined : p.data,
       now: Date.now(),
       vapid: process.env.VAPID_PUBLIC,

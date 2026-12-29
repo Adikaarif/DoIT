@@ -29,7 +29,7 @@ import { ExportPanel } from './export-panel'
 import { Journal } from './journal'
 import { DayForm, DayOverview } from './day-plan'
 import type { Planning } from '@/lib/day'
-import { SignIn, Sessions, account, type Access } from './account'
+import { SignIn, Sessions, ProfileName, account, type Access } from './account'
 import { Focus, Calendar, Agenda, Progress } from './views'
 import { Evaluation, periods } from './report'
 import type { Period } from '@/lib/report'
@@ -62,6 +62,7 @@ function usePreference(key: string, initial: () => boolean) {
 }
 
 type State = {
+  displayName?: string | null
   version: number
   data: Plan
   now: number
@@ -576,6 +577,8 @@ export default function Home() {
   }
   const cal = <Calendar date={date} key={date} today={today} plan={plan} select={select} />
   const samples = plan.items.some((t) => t.sample && !t.removed)
+  const profileName = state.displayName || 'Pemilik'
+  const avatarInitial = Array.from(profileName)[0].toLocaleUpperCase('id')
   return (
     <MotionConfig reducedMotion="user">
       <header>
@@ -604,9 +607,9 @@ export default function Home() {
               {state.subscribed && <i />}
             </button>
             <span className="divider" />
-            <button className="avatar" onClick={() => setModal('profile')} aria-label="Profil Adika">
-              <span>A</span>
-              <b>Adika</b>
+            <button className="avatar" onClick={() => setModal('profile')} aria-label="Profil akun">
+              <span>{avatarInitial}</span>
+              <b>{profileName}</b>
               <ChevronDown size={16} />
             </button>
           </div>
@@ -887,13 +890,7 @@ export default function Home() {
       )}
       {modal === 'profile' && (
         <Modal close={close} title="Profil">
-          <div className="summary">
-            <span className="tile color0">A</span>
-            <div>
-              <h3>Adika</h3>
-              <p>Jadwal pribadi · WIB</p>
-            </div>
-          </div>
+          <ProfileName name={state.displayName ?? ''} initial={avatarInitial} reload={reload} />
           <p>
             {state.local
               ? 'Prototipe lokal di komputer ini. Untuk sinkronisasi iPhone diperlukan server HTTPS yang sama.'

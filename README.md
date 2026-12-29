@@ -18,18 +18,18 @@ Next.js App Router, React, TypeScript, Framer Motion, Node.js, PostgreSQL, dan D
 
 ## Menjalankan secara lokal
 
-Contoh berikut memakai Windows PowerShell. Siapkan **Node.js 24**, **npm**, dan **PostgreSQL**. Laragon dapat digunakan untuk menjalankan PostgreSQL.
+Siapkan **Node.js 24**, **npm**, dan **PostgreSQL**. Di Windows, PostgreSQL bisa dijalankan lewat Laragon. Jika PowerShell memblokir `npm.ps1`, gunakan `npm.cmd` sebagai pengganti `npm`.
 
 1. Buka terminal dari folder proyek yang sudah diklon atau diekstrak.
 2. Buat database kosong bernama `dika_tasks` di PostgreSQL. Gunakan role yang memiliki izin membuat objek skema dan menjalankan migrasi pada database tersebut.
-3. Buat berkas `.env` di root proyek. Ganti kredensial contoh dengan kredensial PostgreSQL lokal. Gunakan URL encoding jika kata sandi mengandung karakter khusus dalam URL.
+3. Salin `.env.example` menjadi `.env` di root proyek. Ganti kredensial contoh dengan kredensial PostgreSQL milikmu. Gunakan URL encoding jika kata sandi mengandung karakter khusus dalam URL.
 
    ```dotenv
    DATABASE_URL=postgresql://nama_role:kata_sandi@127.0.0.1:5432/dika_tasks
    PUSH_ENABLED=false
    ```
 
-   Konfigurasi ini cukup untuk mencoba jadwal, timer, dan evaluasi. Untuk pengingat, Google OAuth, atau email pemulihan, gunakan konfigurasi tambahan sesuai panduan operasi. [Panduan operasi](DEPLOYMENT.md)
+   Konfigurasi ini cukup untuk mencoba jadwal, timer, dan evaluasi. Pengingat, login Google untuk pemilik, dan email pemulihan bersifat opsional.
 
 4. Pasang dependensi, jalankan migrasi, dan mulai aplikasi.
 
@@ -37,18 +37,20 @@ Contoh berikut memakai Windows PowerShell. Siapkan **Node.js 24**, **npm**, dan 
    npm ci
    npm run db:migrate
    npm run build
-   npm run local
+   npm run start
    ```
 
 5. Biarkan terminal server berjalan dan buka aplikasi. [DoIT di localhost](http://127.0.0.1:3000)
 
-### Aktivasi akun pemilik
+### Membuat akun pemilik setelah clone
 
-1. Buka terminal kedua dari folder proyek dan jalankan `npm.cmd run owner:setup`.
+Setiap instalasi DoIT memiliki satu akun pemilik. Clone repo membawa kode aplikasi, sementara akun dan jadwal dibuat di database instalasimu. Aktivasi akun pertama dilakukan lewat terminal privat. Halaman web digunakan untuk masuk setelah aktivasi.
+
+1. Buka terminal kedua dari folder proyek dan jalankan `npm run owner:setup`.
 2. Masukkan email yang kamu kuasai, ketik `YA`, lalu buka tautan sekali pakai dari terminal dalam 15 menit.
 3. Buat kata sandi minimal 15 karakter lalu masuk. Gunakan **Profil → Akun dan perangkat** untuk melihat atau mencabut sesi.
 
-Untuk pemulihan akses lokal tanpa SMTP, jalankan `npm.cmd run owner:recover` dari terminal privat. Simpan tautan aktivasi dan pemulihan untuk pemilik akun.
+Ubah nama yang tampil lewat **Profil → Edit**. Untuk pemulihan akses lokal tanpa SMTP, jalankan `npm run owner:recover` dari terminal privat. Simpan tautan aktivasi dan pemulihan untuk pemilik akun.
 
 ### Alur penggunaan
 
@@ -79,9 +81,5 @@ Uji integrasi memakai data sintetis dan PostgreSQL sementara. Beberapa uji membu
 
 DoIT saat ini bisa dicoba secara lokal. Akses dari iPhone melalui jaringan dan pengingat saat laptop mati memerlukan server HTTPS yang dapat dijangkau serta worker yang tetap berjalan. Pengiriman nyata ke iPhone fisik dan uji pemakaian tujuh hari resmi masih menunggu verifikasi.
 
-- [PRD dan aturan bisnis](PRD.md)
-- [Desain antarmuka](DESIGN.md)
-- [Arsitektur aplikasi](ARCHITECTURE.md)
 - [Roadmap](TASKS.md)
 - [Pengujian](TESTING.md)
-- [Operasi, deployment, dan pemulihan](DEPLOYMENT.md)

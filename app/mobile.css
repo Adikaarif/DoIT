@@ -349,10 +349,10 @@ form .actions {
   .divider {
     display: none;
   }
-  nav {
+  .top > nav {
     gap: 18px;
   }
-  nav button {
+  .top > nav button {
     font-size: 14px;
   }
   .brand {
@@ -383,7 +383,7 @@ form .actions {
     height: 33px;
     font-size: 15px;
   }
-  nav {
+  .top > nav {
     position: fixed;
     bottom: 0;
     top: auto;
@@ -397,20 +397,20 @@ form .actions {
     border-top: 1px solid var(--edge);
     box-shadow: 0 -5px 25px #24144804;
   }
-  nav button {
+  .top > nav button {
     flex-direction: column;
     flex: 1;
     justify-content: center;
     gap: 4px;
     font-size: 11px;
   }
-  nav button span {
+  .top > nav button span {
     width: 65px;
     top: 0;
     bottom: auto;
     margin: auto;
   }
-  nav button svg {
+  .top > nav button svg {
     width: 21px;
     height: 21px;
   }

@@ -8,7 +8,7 @@ import './interaction.css'
 import './report.css'
 export const metadata: Metadata = {
   title: 'DoIT · Perencana harian',
-  description: 'Jadwal harian dan evaluasi waktu Adika',
+  description: 'Perencana jadwal harian dan evaluasi waktu pribadi.',
   icons: { icon: '/logo.svg', apple: '/icon.png' },
   manifest: '/manifest.webmanifest',
   appleWebApp: { capable: true, title: 'DoIT' },

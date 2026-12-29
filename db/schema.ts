@@ -46,6 +46,7 @@ export const owners = pgTable(
   {
     id: integer().primaryKey(),
     email: text().notNull(),
+    displayName: text('display_name'),
     passwordHash: text('password_hash'),
     googleSub: text('google_sub'),
     resetHash: text('reset_hash'),

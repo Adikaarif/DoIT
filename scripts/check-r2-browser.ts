@@ -83,7 +83,7 @@ withPostgres(async (client, _root, restored, uri) => {
         await p.locator('input[name=email]').fill(email)
         await p.locator('input[name=password]').fill(password)
         await btn(p, 'Masuk').click()
-        await btn(p, 'Profil Adika').waitFor()
+        await btn(p, 'Profil akun').waitFor()
         console.log('UI ok', width)
       }
       const [a, b] = pages
@@ -149,7 +149,7 @@ withPostgres(async (client, _root, restored, uri) => {
       assert.equal(agenda((await read(b)).data, date).length, 0)
       console.log('AC12–13 · two sessions CRUD + offline draft OK')
       if (process.argv.includes('--r4')) await checkWorkUI(client, a, b, origin, write)
-      await btn(a, 'Profil Adika').click()
+      await btn(a, 'Profil akun').click()
       await btn(a, 'Akun dan perangkat').click()
       await btn(a, 'Cabut').waitFor()
       await btn(a, 'Cabut').click()
@@ -158,7 +158,7 @@ withPostgres(async (client, _root, restored, uri) => {
       assert.equal((await b.request.get(path)).status(), 401)
       assert.equal((await a.request.get(path)).status(), 200)
       await btn(a, 'Tutup').click()
-      await btn(a, 'Profil Adika').click()
+      await btn(a, 'Profil akun').click()
       await btn(a, 'Keluar').click()
       await a.getByRole('heading', { name: 'Masuk ke DoIT' }).waitFor()
       await btn(a, 'Lupa kata sandi?').click()

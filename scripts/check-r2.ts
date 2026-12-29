@@ -90,6 +90,12 @@ withPostgres(async (client, _root, restored, url) => {
     assert.deepEqual(await stranger.json(), await (await post('forgot', { email })).json())
     const firstPlan = await (await read(first)).json()
     assert.ok(firstPlan.data)
+    assert.equal(firstPlan.displayName, null)
+    assert.equal((await post('signup', { email: 'other@example.test', password })).status, 400)
+    await assert.rejects(client.query("INSERT INTO owners (id, email) VALUES (2, 'other@example.test')"), { code: '23514' })
+    assert.equal((await post('profile-name', { displayName: 'Nama pemilik' })).status, 401)
+    assert.equal((await post('profile-name', { displayName: ' Nama pemilik ' }, first)).status, 200)
+    assert.equal((await (await read(first)).json()).displayName, 'Nama pemilik')
     console.log('S1 · private initialization, email login, legacy and origin checks OK')
 
     const keys = await generateKeyPair('RS256')

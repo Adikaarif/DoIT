@@ -215,6 +215,33 @@ export async function checkInteraction(a: Page, b: Page, origin: string, write: 
   await btn(b, 'Ciutkan').click()
   await btn(b, 'Lanjut isi').click()
   await expect(title(b)).toHaveValue('Diskusi mingguan')
+  const pickerBounds = await dialog(b)
+    .locator('form')
+    .evaluate((form) => {
+      const fields = Array.from(
+        form.querySelectorAll<HTMLInputElement>(
+          ":scope > label > input[type='date'], :scope > .pair > label > input[type='time']",
+        ),
+      )
+      const frame = form.getBoundingClientRect()
+      return fields.map((field) => {
+        const { left, right, height } = field.getBoundingClientRect()
+        const style = getComputedStyle(field)
+        return {
+          left,
+          right,
+          height,
+          inside: left >= frame.left && right <= frame.right + 1,
+          appearance: style.appearance,
+          centered: style.textAlign === 'center',
+        }
+      })
+    })
+  assert.equal(pickerBounds.length, 3)
+  assert.ok(
+    pickerBounds.every((box) => box.inside && box.centered && box.height === 44 && box.appearance === 'none'),
+  )
+  assert.ok(pickerBounds[1].right < pickerBounds[2].left)
   await snap(b, 'sheet')
   await b.locator('.advanced summary').click()
   await checkIconButton(b)
@@ -230,11 +257,11 @@ export async function checkInteraction(a: Page, b: Page, origin: string, write: 
   console.log('U3 · gap, quick add, advanced choices, collapse and compact viewport OK')
   await b.setViewportSize({ width: 360, height: 780 })
   await b.emulateMedia({ reducedMotion: 'reduce' })
-  await btn(b, 'Profil Adika').click()
+  await btn(b, 'Profil akun').click()
   await b.getByRole('switch').click()
   await b.keyboard.press('Escape')
   await done(b)
-  await expect(btn(b, 'Profil Adika')).toBeFocused()
+  await expect(btn(b, 'Profil akun')).toBeFocused()
   await b.reload()
   await expect(b.locator('html')).toHaveAttribute('data-theme', 'dark')
   await expect(a.locator('html')).toHaveAttribute('data-theme', 'light')

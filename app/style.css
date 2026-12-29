@@ -106,8 +106,8 @@ svg {
 .account,
 .avatar,
 .brand,
-nav,
-nav button,
+.top > nav,
+.top > nav button,
 .date-label,
 .date-tools,
 .arrows,
@@ -161,14 +161,14 @@ header {
 .brand img {
   border-radius: 11px;
 }
-nav {
+.top > nav {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
   height: 100%;
   gap: 32px;
 }
-nav button {
+.top > nav button {
   height: 100%;
   position: relative;
   gap: 9px;
@@ -177,15 +177,15 @@ nav button {
   color: var(--muted);
   font-size: 15px;
 }
-nav button svg {
+.top > nav button svg {
   width: 19px;
 }
-nav button[aria-pressed='true'],
-nav button:hover,
+.top > nav button[aria-pressed='true'],
+.top > nav button:hover,
 .date-label:hover {
   color: var(--accent);
 }
-nav button span {
+.top > nav button span {
   height: 3px;
   background: var(--accent);
   bottom: 0;
@@ -196,6 +196,24 @@ nav button span {
 }
 .account {
   gap: 19px;
+}
+.avatar b {
+  max-width: 9ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.profile-name {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.profile-name label {
+  width: 100%;
+}
+.profile-summary > button {
+  flex-shrink: 0;
+  margin-inline-start: auto;
 }
 .square,
 .check,
@@ -938,6 +956,29 @@ em {
 .device-row small {
   color: #596079;
   line-height: 1.6;
+}
+.auth-info {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 16px;
+  font-size: 14px;
+}
+.auth-info a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.sign-in .auth-info {
+  border-top: 1px solid var(--edge);
+  padding-top: 16px;
+}
+.public-info {
+  width: min(92%, 620px);
+  padding: clamp(20px, 5vw, 36px);
+  line-height: 1.65;
+}
+.public-info .auth-info {
+  justify-content: flex-start;
 }
 .sign-in form,
 .auth-setup {
