@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { agenda, perform, stats, type Plan, type Input, type Task } from '../lib/planner'
-import { hoursFor, goalProgress, capacity, findSlots } from '../lib/day'
+import { hoursFor, goalProgress, capacity, findSlots, timelineLanes, gaps } from '../lib/day'
 import { add } from '../lib/time'
 import { scheduled } from '../lib/reminders'
 
@@ -226,4 +226,20 @@ test('H1 · work transactions preserve goals and hours across repeated progress 
   const undo = run(completed, { kind: 'toggle', id: '3' })
   assert.deepEqual(undo.reserves, p.reserves)
   assert.deepEqual(progress(undo), progress(p))
+})
+
+test('timeline shares overlapping slots and avoids false gaps inside a longer block', () => {
+  const slots = [
+    { start: 540, end: 600 },
+    { start: 545, end: 555 },
+    { start: 555, end: 590 },
+    { start: 600, end: 630 },
+  ]
+  assert.deepEqual(timelineLanes(slots), [
+    { column: 0, count: 2 },
+    { column: 1, count: 2 },
+    { column: 1, count: 2 },
+    { column: 0, count: 1 },
+  ])
+  assert.deepEqual(gaps(slots, { start: 540, end: 660 }), [{ start: 630, end: 660 }])
 })

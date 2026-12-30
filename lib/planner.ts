@@ -182,6 +182,8 @@ function preview(t: Task, old?: Task): Preview {
 function valid(s: Slot) {
   return s.start >= 0 && s.start < s.end && s.end < 1440
 }
+// Completed tasks remain in the agenda for history, but no longer reserve time.
+const reservesTime = (t: Task) => t.done == null
 const busy = (tasks: Task[]) => tasks.some((t, i) => i > 0 && overlaps(t, tasks[i - 1]))
 // Between boundaries of recurrence rules a single week covers the entire pattern.
 // One-off exceptions are checked separately on their actual dates.
@@ -439,6 +441,10 @@ function schedule(source: Plan, c: Command, now: ReturnType<typeof clock>, resum
     return fail('Tindakan ini tersedia pada hari tugas.')
   if (old && c.kind === 'toggle') {
     if (old.stopped != null || old.skipped != null) return fail('Tugas sudah ditutup.')
+    if (old.done != null) {
+      const hit = tasks.find((t) => reservesTime(t) && overlaps(old, t))
+      if (hit) return fail('Pindahkan atau selesaikan ' + hit.title + ' sebelum membatalkan penyelesaian.')
+    }
     put(
       plan,
       old.done === undefined
@@ -541,7 +547,7 @@ function schedule(source: Plan, c: Command, now: ReturnType<typeof clock>, resum
     const exceptions = new Set(plan.items.filter((t) => active(r, t.date)).map((t) => t.date))
     for (const date of exceptions) {
       const without = { ...plan, rules: plan.rules.filter((x) => x.id !== r.id) }
-      const actual = agenda(without, date)
+      const actual = agenda(without, date).filter(reservesTime)
       if (busy(actual))
         return fail(
           'Perubahan berbenturan dengan pengecualian pada ' + shortDate(date) + '. Sesuaikan jam pola.',
@@ -593,8 +599,8 @@ function schedule(source: Plan, c: Command, now: ReturnType<typeof clock>, resum
   const main: Task = old
     ? change(c.kind === 'move' ? suspend(old, at) : old, v, at, now.date, extend || resumeExtension)
     : { ...v, id: c.key, date: d, history: [], original: slot.parse(v) }
-  const others = tasks.filter((t) => t.id !== old?.id)
-  conflicts.push(...others.filter((t) => overlaps(main, t)))
+  const others = tasks.filter((t) => t.id !== old?.id && reservesTime(t))
+  if (reservesTime(main)) conflicts.push(...others.filter((t) => overlaps(main, t)))
   if (conflicts.length && !c.resolve) return fail('Jadwal bentrok dengan ' + conflicts[0].title + '.')
   put(plan, main)
   changes.push(preview(main, old))
@@ -616,7 +622,7 @@ function schedule(source: Plan, c: Command, now: ReturnType<typeof clock>, resum
         return fail(hit.title + ' · ' + range(hit) + ' terkunci. Atur jam secara manual.')
       for (const t of others.slice(others.indexOf(hit))) {
         if (t.fixed || closed(t) || t.running != null) {
-          if (agenda(plan, d).some((x) => x.id !== t.id && overlaps(t, x)))
+          if (agenda(plan, d).some((x) => x.id !== t.id && reservesTime(x) && overlaps(t, x)))
             return fail('Terhalang ' + t.title + ' · ' + range(t))
           break
         }
@@ -632,7 +638,7 @@ function schedule(source: Plan, c: Command, now: ReturnType<typeof clock>, resum
       }
     }
   }
-  const final = agenda(plan, d)
+  const final = agenda(plan, d).filter(reservesTime)
   if (busy(final)) {
     const blocked = final.filter((t, i) => final.some((x, j) => j !== i && overlaps(t, x)))
     return fail('Masih bertumpuk · ' + blocked.map((t) => t.title + ' ' + range(t)).join(', '))

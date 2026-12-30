@@ -11,7 +11,7 @@ import {
   Target,
 } from 'lucide-react'
 import { closed, type Task } from '@/lib/planner'
-import type { Span } from '@/lib/day'
+import { gaps, timelineLanes, type Span } from '@/lib/day'
 import { duration, range, time } from '@/lib/time'
 import { paused } from '@/lib/work'
 import type { ViewProps } from './views'
@@ -167,9 +167,8 @@ export function Timeline({ ts, today, date, minute, open, edit, version, support
     }
   }, [version, today])
   const editTask = (t: Task) => (canEdit && !closed(t) && t.running == null ? edit(t, t, false) : open(t))
-  const gaps = ts
-    .map((t, i) => ({ start: ts[i - 1]?.end ?? 0, end: t.start }))
-    .concat({ start: ts.at(-1)?.end ?? 0, end: 1439 })
+  const lanes = timelineLanes(ts)
+  const free = gaps(ts, { start: 0, end: 1439 })
   return (
     <section className="time-card" aria-label="Timeline harian">
       <div className="time-tools">
@@ -211,7 +210,7 @@ export function Timeline({ ts, today, date, minute, open, edit, version, support
               {(!live || Math.abs(h * 60 - minute) > 12) && <span>{time(h * 60)}</span>}
             </div>
           ))}
-          {gaps
+          {free
             .filter((g) => g.end > g.start)
             .map((g) => (
               <button
@@ -231,7 +230,8 @@ export function Timeline({ ts, today, date, minute, open, edit, version, support
                 {g.end - g.start >= 22 && <span>+ Kosong {duration(g.end - g.start)}</span>}
               </button>
             ))}
-          {ts.map((t) => {
+          {ts.map((t, index) => {
+            const { column, count } = lanes[index]
             const len = t.end - t.start,
               done = t.done != null
             const movable = canEdit && !closed(t) && t.running == null
@@ -256,10 +256,16 @@ export function Timeline({ ts, today, date, minute, open, edit, version, support
                 className={
                   'time-block tone' +
                   t.icon +
+                  (count > 1 ? ' shared-time' : '') +
                   (done ? ' finished' : '') +
                   (drag?.task.id === t.id ? ' moving' : '')
                 }
-                style={{ top: t.start * scale, height: len * scale }}
+                style={{
+                  top: t.start * scale,
+                  height: len * scale,
+                  left: (100 * column) / count + '%',
+                  right: (100 * (count - column - 1)) / count + '%',
+                }}
               >
                 <button
                   className="time-name"

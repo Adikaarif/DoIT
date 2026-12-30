@@ -211,3 +211,31 @@ test('clear demo leaves independently created tasks intact', () => {
   assert.equal(q.items.length, 1)
   assert.equal(q.items[0].start, 50)
 })
+
+test('completed slots can be reused without changing history or hiding active conflicts', () => {
+  const original = make(item(540, 600, true, 'Selesai'))
+  const id = original.items[0].id
+  const finished = run(original, { kind: 'toggle', id })
+  const next = run(finished, { value: item(540, 600, false, 'Baru') })
+  assert.deepEqual(next.items.find(t => t.id === id), finished.items[0])
+  assert.equal(stats(agenda(next, date)).done, 1)
+  const blocked = apply(next, { value: item(550, 570) })
+  assert.match(blocked.error!, /Jadwal bentrok dengan Baru/)
+  assert.deepEqual(blocked.conflicts.map(t => t.title), ['Baru'])
+  assert.ok(apply(next, { kind: 'toggle', id }).error)
+  const shifted = run(next, { value: item(530, 560), resolve: 'shift' })
+  assert.equal(shifted.items.find(t => t.title === 'Baru')?.start, 560)
+  assert.deepEqual(shifted.items.find(t => t.id === id), finished.items[0])
+  assert.ok(apply(original, { value: item(550, 590) }, 700).error)
+})
+
+test('completed occurrences release only their own date for one-off and recurring tasks', () => {
+  const series = run(blank, { value: item(540, 600), weekdays: [0] })
+  const id = agenda(series, date)[0].id
+  const finished = run(series, { kind: 'toggle', id })
+  run(finished, { value: item(585, 620) })
+  assert.ok(apply(finished, { date: add(date, 7), value: item(585, 620) }).error)
+  const once = make(item(540, 600))
+  const done = run(once, { kind: 'toggle', id: once.items[0].id })
+  run(done, { value: item(540, 600), weekdays: [0] })
+})

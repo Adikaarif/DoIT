@@ -120,7 +120,29 @@ export function capacity(p: DayData, tasks: Task[], date: string, today: string,
     missing,
   }
 }
-function gaps(occupied: Span[], bounds: Span) {
+// Input is the agenda sorted by start time. Each connected group shares its available width.
+export function timelineLanes(tasks: Span[]) {
+  const lanes = tasks.map(() => ({ column: 0, count: 1 }))
+  let first = 0
+  while (first < tasks.length) {
+    const ends: number[] = []
+    let last = first
+    let until = tasks[first].end
+    while (last === first || (last < tasks.length && tasks[last].start < until)) {
+      const task = tasks[last]
+      const free = ends.findIndex((end) => end <= task.start)
+      const column = free < 0 ? ends.length : free
+      ends[column] = task.end
+      lanes[last++].column = column
+      until = Math.max(until, task.end)
+    }
+    for (let i = first; i < last; i++) lanes[i].count = ends.length
+    first = last
+  }
+  return lanes
+}
+
+export function gaps(occupied: Span[], bounds: Span) {
   const result: Span[] = []
   let cursor = bounds.start
   for (const slot of occupied) {
